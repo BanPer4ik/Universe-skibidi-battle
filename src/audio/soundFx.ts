@@ -2,15 +2,15 @@ type SampleKey = 'orb' | 'explosion' | 'laser' | 'fire';
 export type BgmMode = 'menu' | 'battle' | 'none';
 
 const SAMPLE_URLS: Record<SampleKey, string> = {
-  orb: '/assets/aistudio/lasershot2_0f03c159.mp3',
-  explosion: '/assets/aistudio/astro-mothership-laser-boom_36b03d13.mp3',
-  laser: '/assets/aistudio/g-toilet-lasers_538343d5.mp3',
-  fire: '/assets/aistudio/fire-of-update-titan-cameraman_e0c23430.mp3',
+  orb: './assets/aistudio/lasershot2_0f03c159.mp3',
+  explosion: './assets/aistudio/astro-mothership-laser-boom_36b03d13.mp3',
+  laser: './assets/aistudio/g-toilet-lasers_538343d5.mp3',
+  fire: './assets/aistudio/fire-of-update-titan-cameraman_e0c23430.mp3',
 };
 
 const BGM_URLS: Record<Exclude<BgmMode, 'none'>, string> = {
-  menu: '/assets/aistudio/Mili_Compass_a49465a0.mp3',
-  battle: '/assets/aistudio/DM_DOKURO_-_Roar_of_The_Jungle_Dragon__SkySound7.com___1___2__0966f655.mp3',
+  menu: './assets/aistudio/Mili_Compass_a49465a0.mp3',
+  battle: './assets/aistudio/DM_DOKURO_-_Roar_of_The_Jungle_Dragon__SkySound7.com___1___2__0966f655.mp3',
 };
 
 const BGM_VOLUMES: Record<Exclude<BgmMode, 'none'>, number> = {

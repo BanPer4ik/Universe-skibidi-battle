@@ -5339,7 +5339,7 @@ export class ArenaEngine {
         this.render();
       }
     };
-    mapImg.src = '/assets/aistudio/____________320_20261202155151_f8a7dcb6.png';
+    mapImg.src = './assets/aistudio/____________320_20261202155151_f8a7dcb6.png';
   }
 
   private drawArenaFloor(ctx: CanvasRenderingContext2D) {
