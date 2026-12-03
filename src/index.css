@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: 'Tektur', system-ui, -apple-system, sans-serif;
+    background-color: #020617;
+    color: #f1f5f9;
+    touch-action: none;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Russo One', 'Tektur', sans-serif;
+    letter-spacing: 0.03em;
+  }
+
+  .font-mono-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Sharp chamfered arcade/mecha geometry (no generic rounded bubbles) */
+.clip-chamfer {
+  clip-path: polygon(
+    14px 0,
+    100% 0,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    0 100%,
+    0 14px
+  );
+}
+
+.clip-chamfer-sm {
+  clip-path: polygon(
+    8px 0,
+    100% 0,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    0 100%,
+    0 8px
+  );
+}
+
+.arcade-card {
+  touch-action: manipulation;
+  box-shadow: 4px 4px 0px #020617;
+  transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.arcade-card:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0px #020617;
+}
+
+.arcade-card:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0px #020617;
+}
+
+.arcade-btn {
+  touch-action: manipulation;
+  box-shadow: 3px 3px 0px #020617;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+}
+
+.arcade-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.arcade-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #020617;
+}
+
+.skill-btn {
+  touch-action: manipulation;
+  box-shadow: 3px 3px 0px #020617;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, border-color 0.12s ease;
+}
+
+.skill-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #020617;
+}
+
+.bg-tactical-grid {
+  background-image:
+    linear-gradient(to right, rgba(45, 212, 191, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(45, 212, 191, 0.07) 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+
+.bg-scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.02) 0px,
+    rgba(255, 255, 255, 0.02) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+
+#gameStage.force-landscape {
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  width: 100vh !important;
+  height: 100vw !important;
+  transform: translate(-50%, -50%) rotate(90deg) !important;
+  transform-origin: center center !important;
+}
+
+/* Ensure TopHud and BottomHud remain ultra-compact in mobile landscape or forced horizontal */
+#gameStage.force-landscape .top-hud-root,
+@media (max-height: 520px) {
+  .top-hud-root {
+    padding: 3px 8px !important;
+  }
+  .top-hud-card {
+    max-width: 120px !important;
+    padding: 2px 6px !important;
+  }
+  .top-hud-bar-wrap {
+    height: 5px !important;
+  }
+  .top-hud-btn {
+    padding: 2px 5px !important;
+    font-size: 8.5px !important;
+  }
+}
+
+#gameStage.force-landscape .bottom-hud-root,
+@media (max-height: 520px) {
+  .bottom-hud-root {
+    padding: 4px 8px !important;
+  }
+}
+

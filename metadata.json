@@ -1,0 +1,8 @@
+{
+  "name": "Titan Arena: Скибиди Битва",
+  "description": "Titan Batlle",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
