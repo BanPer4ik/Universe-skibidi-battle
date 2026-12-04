@@ -8,6 +8,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { PvpModal } from './components/PvpModal';
 import { TopHud } from './components/TopHud';
 import { FpsCounter } from './components/FpsCounter';
+import { SecretCodeModal } from './components/SecretCodeModal';
 import { CHARACTERS, ENEMIES } from './data/roster';
 import {
   BattleResult,
@@ -88,6 +89,7 @@ export default function App() {
   const [unlockedChars, setUnlockedChars] = useState<Record<string, boolean>>(() => loadUnlockedChars(getUserProfile().id));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pvpOpen, setPvpOpen] = useState(false);
+  const [secretCodeModalOpen, setSecretCodeModalOpen] = useState(false);
   const [lastResult, setLastResult] = useState<BattleResult | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(() => buildInitialHud('videotaper', 'gman4'));
 
@@ -125,6 +127,15 @@ export default function App() {
       });
     }
   }, [coins, userProfile.id, unlockedChars]);
+
+  const handleAddBonusCoins = useCallback((amount: number) => {
+    setCoins((prev) => {
+      const next = prev + amount;
+      saveLocalCoins(userProfile.id, next);
+      addCoinOnServer(userProfile.id, amount).catch(() => {});
+      return next;
+    });
+  }, [userProfile.id]);
 
   // Synchronize coins with server if available (keeps localStorage as resilient source)
   useEffect(() => {
@@ -430,8 +441,15 @@ export default function App() {
         onStartBattle={() => startBattle(selectedChar, selectedEnemy)}
         onToggleLandscape={handleToggleLandscape}
         onUnlockChar={handleUnlockChar}
+        onOpenSecretCode={() => setSecretCodeModalOpen(true)}
         onOpenSettings={handleOpenSettings}
         onOpenPvp={() => setPvpOpen(true)}
+      />
+
+      <SecretCodeModal
+        isOpen={secretCodeModalOpen}
+        onClose={() => setSecretCodeModalOpen(false)}
+        onAddCoins={handleAddBonusCoins}
       />
 
       <ResultModal

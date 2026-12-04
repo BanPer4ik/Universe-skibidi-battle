@@ -134,6 +134,7 @@ interface SelectionModalProps {
   onStartBattle: () => void;
   onToggleLandscape: () => void;
   onUnlockChar: (charId: CharacterId) => void;
+  onOpenSecretCode: () => void;
   onOpenSettings?: () => void;
   onOpenPvp?: () => void;
 }
@@ -153,6 +154,7 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
   onStartBattle,
   onToggleLandscape,
   onUnlockChar,
+  onOpenSecretCode,
   onOpenSettings,
   onOpenPvp,
 }) => {
@@ -177,6 +179,18 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
         <div className="pointer-events-none absolute inset-0 bg-scanlines opacity-50" />
 
         <div className="relative z-10">
+          {/* Very top secret button */}
+          <div className="flex justify-end -mt-1 -mr-1 mb-1">
+            <button
+              type="button"
+              onClick={onOpenSecretCode}
+              className="text-slate-600 hover:text-teal-400 text-xs px-1.5 py-0.5 transition-colors cursor-pointer"
+              title="Секрет"
+            >
+              .
+            </button>
+          </div>
+
           {/* Header */}
           <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
             <div className="flex items-center gap-2">

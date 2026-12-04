@@ -546,10 +546,11 @@ export class ArenaEngine {
     this.pvx = 0;
     this.pvy = 0;
     this.pAngle = 0;
-    this.pHp = hero.maxHp;
-    this.pMaxHp = hero.maxHp;
-    this.pShield = hero.maxShield;
-    this.pMaxShield = hero.maxShield;
+    const pvpMult = this.isPvpMode ? 6 : 1;
+    this.pHp = hero.maxHp * pvpMult;
+    this.pMaxHp = hero.maxHp * pvpMult;
+    this.pShield = hero.maxShield * pvpMult;
+    this.pMaxShield = hero.maxShield * pvpMult;
     this.pRadius = hero.radius;
     this.pHitFlash = 0;
     this.pSwing = 0;
@@ -777,10 +778,10 @@ export class ArenaEngine {
     this.eAngle = opts.isHost ? Math.PI : 0;
     this.oppTargetAngle = this.eAngle;
 
-    this.eHp = oppHero.maxHp;
-    this.eMaxHp = oppHero.maxHp;
-    this.oppShield = oppHero.maxShield;
-    this.oppMaxShield = oppHero.maxShield;
+    this.eHp = oppHero.maxHp * 6;
+    this.eMaxHp = oppHero.maxHp * 6;
+    this.oppShield = oppHero.maxShield * 6;
+    this.oppMaxShield = oppHero.maxShield * 6;
     this.eRadius = oppHero.radius;
     this.oppSwing = 0;
     this.oppAttackKind = 'none';
