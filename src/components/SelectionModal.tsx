@@ -3,6 +3,7 @@ import { drawLobbyDiorama, drawPreviewSprite } from '../canvas/renderSprites';
 import { subscribeSpritesLoaded } from '../canvas/spriteLoader';
 import { CHARACTER_LIST, CHARACTERS, ENEMIES, ENEMY_LIST } from '../data/roster';
 import { BattleResult, CharacterId, EnemyId, GamePhase } from '../types/game';
+import { UserProfile } from '../utils/userProfile';
 
 interface PreviewCanvasProps {
   kind: 'char' | 'enemy';
@@ -11,7 +12,7 @@ interface PreviewCanvasProps {
   oldGt4Model?: boolean;
 }
 
-const PreviewCanvas: React.FC<PreviewCanvasProps> = ({ kind, id, active = false, oldGt4Model = false }) => {
+export const PreviewCanvas: React.FC<PreviewCanvasProps> = ({ kind, id, active = false, oldGt4Model = false }) => {
   const ref = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -123,13 +124,18 @@ interface SelectionModalProps {
   selectedEnemy: EnemyId;
   forceLandscape: boolean;
   lastResult: BattleResult | null;
+  coins?: number;
+  userProfile?: UserProfile;
   oldGt4Model?: boolean;
   articulatedKnees?: boolean;
+  unlockedChars: Record<string, boolean>;
   onSelectCharAndPlay: (charId: CharacterId) => void;
   onSelectEnemy: (enemyId: EnemyId) => void;
   onStartBattle: () => void;
   onToggleLandscape: () => void;
+  onUnlockChar: (charId: CharacterId) => void;
   onOpenSettings?: () => void;
+  onOpenPvp?: () => void;
 }
 
 export const SelectionModal: React.FC<SelectionModalProps> = ({
@@ -137,13 +143,18 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
   selectedChar,
   selectedEnemy,
   forceLandscape,
+  coins = 0,
+  userProfile,
   oldGt4Model = false,
   articulatedKnees = false,
+  unlockedChars,
   onSelectCharAndPlay,
   onSelectEnemy,
   onStartBattle,
   onToggleLandscape,
+  onUnlockChar,
   onOpenSettings,
+  onOpenPvp,
 }) => {
   if (phase === 'PLAYING' || phase === 'VICTORY' || phase === 'DEFEAT') return null;
 
@@ -154,7 +165,7 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-40 bg-slate-950/90 bg-tactical-grid backdrop-blur-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-4 p-2 sm:p-4 overflow-y-auto sm:overflow-hidden">
-      {/* Left Side: Animated Trio Diorama (Upgrade Titan Cameraman 2.05x + Videotaper on shoulder + Brute) */}
+      {/* Left Side: Animated Titan Trio Diorama (Upgrade Titan Cameraman + Upgrade Titan Speaker Man + Upgrade Titan TV Man, equal height) */}
       <div className="relative w-full sm:w-[40%] lg:w-[44%] h-44 sm:h-[88vh] shrink-0 flex items-center justify-center pointer-events-none">
         <LobbyDioramaCanvas articulatedKnees={articulatedKnees} />
       </div>
@@ -167,15 +178,39 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
 
         <div className="relative z-10">
           {/* Header */}
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h1
-              className="font-display text-lg sm:text-2xl font-black text-white tracking-wide uppercase"
-              style={{ textShadow: '3px 3px 0px #020617' }}
-            >
-              {modalTitle}
-            </h1>
+          <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              <h1
+                className="font-display text-lg sm:text-2xl font-black text-white tracking-wide uppercase"
+                style={{ textShadow: '3px 3px 0px #020617' }}
+              >
+                {modalTitle}
+              </h1>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+              {/* Coins Counter Badge */}
+              {typeof coins === 'number' && (
+                <div
+                  className="flex items-center gap-1.5 px-2.5 py-1 bg-amber-950/80 border-2 border-amber-400 clip-chamfer-sm text-amber-300 font-mono-num font-extrabold text-xs sm:text-sm shadow-[2px_2px_0px_#020617]"
+                  title="Ваш баланс монет"
+                >
+                  <span className="text-sm sm:text-base leading-none">🪙</span>
+                  <span>{coins}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+              {userProfile && (
+                <div
+                  className="px-2 py-1 bg-slate-950/90 border border-slate-700 clip-chamfer-sm text-[10px] sm:text-xs font-display text-slate-300 flex items-center gap-1"
+                  title={userProfile.isTelegram ? `Привязано к Telegram ID: ${userProfile.id}` : `Гостевой ID: ${userProfile.id}`}
+                >
+                  <span>{userProfile.isTelegram ? '✈️' : '👤'}</span>
+                  <span className="max-w-[110px] sm:max-w-[140px] truncate font-bold text-teal-300">
+                    {userProfile.displayName}
+                  </span>
+                </div>
+              )}
               {onOpenSettings && (
                 <button
                   type="button"
@@ -208,14 +243,21 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
           <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2.5 mb-3 text-left">
             {CHARACTER_LIST.map((char) => {
               const isSelected = selectedChar === char.id;
+              const isUnlocked = Boolean(unlockedChars[char.id]);
+              const price = char.coinPrice ?? 0;
+              const canAfford = coins >= price;
               return (
                 <div
                   key={char.id}
                   role="button"
                   tabIndex={0}
-                  onClick={() => onSelectCharAndPlay(char.id)}
+                  onClick={() => {
+                    if (isUnlocked) {
+                      onSelectCharAndPlay(char.id);
+                    }
+                  }}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
+                    if ((e.key === 'Enter' || e.key === ' ') && isUnlocked) {
                       e.preventDefault();
                       onSelectCharAndPlay(char.id);
                     }
@@ -223,7 +265,9 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
                   style={{
                     borderColor: isSelected ? char.accentHex : undefined,
                   }}
-                  className={`arcade-card cursor-pointer p-2.5 bg-slate-950 border-2 flex flex-col justify-between gap-2 ${
+                  className={`arcade-card p-2.5 bg-slate-950 border-2 flex flex-col justify-between gap-2 ${
+                    isUnlocked ? 'cursor-pointer' : 'opacity-85'
+                  } ${
                     isSelected
                       ? 'bg-slate-900'
                       : 'border-slate-700 hover:border-slate-400'
@@ -233,10 +277,11 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
                     <PreviewCanvas kind="char" id={char.id} active={isSelected} />
                     <div className="min-w-0 flex-1">
                       <div
-                        className="font-display text-sm leading-tight truncate"
+                        className="font-display text-sm leading-tight truncate flex items-center gap-1.5"
                         style={{ color: char.accentHex }}
                       >
-                        {char.name}
+                        <span>{char.name}</span>
+                        {!isUnlocked && <span className="text-xs">🔒</span>}
                       </div>
                       <div className="mt-1 text-xs font-mono-num font-bold text-slate-200">
                         {char.maxHp} HP
@@ -247,17 +292,36 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectCharAndPlay(char.id);
-                    }}
-                    style={{ backgroundColor: char.accentHex }}
-                    className="arcade-btn w-full py-1.5 font-display text-xs text-slate-950 tracking-wider uppercase cursor-pointer"
-                  >
-                    ▶ ИГРАТЬ
-                  </button>
+                  {isUnlocked ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectCharAndPlay(char.id);
+                      }}
+                      style={{ backgroundColor: char.accentHex }}
+                      className="arcade-btn w-full py-1.5 font-display text-xs text-slate-950 tracking-wider uppercase cursor-pointer"
+                    >
+                      ▶ ИГРАТЬ
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onUnlockChar(char.id);
+                      }}
+                      disabled={!canAfford}
+                      className={`arcade-btn w-full py-1.5 font-display text-xs tracking-wider uppercase flex items-center justify-center gap-1.5 ${
+                        canAfford
+                          ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer'
+                          : 'bg-slate-800 border border-slate-600 text-slate-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <span>🔓 КУПИТЬ</span>
+                      <span className="font-mono-num font-black">({price} 🪙)</span>
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -331,6 +395,21 @@ export const SelectionModal: React.FC<SelectionModalProps> = ({
               className="arcade-btn clip-chamfer-sm w-full sm:w-auto px-7 py-2 bg-teal-400 hover:bg-teal-300 border-2 border-teal-200 text-slate-950 font-display text-sm tracking-wider uppercase cursor-pointer"
             >
               ▶ В БОЙ
+            </button>
+          </div>
+
+          {/* PvP Mode Button at bottom of lobby */}
+          <div className="mt-3 pt-2.5 border-t-2 border-slate-800">
+            <button
+              type="button"
+              onClick={onOpenPvp}
+              className="arcade-btn w-full py-2.5 px-4 bg-gradient-to-r from-rose-600 via-purple-600 to-rose-600 hover:from-rose-500 hover:via-purple-500 hover:to-rose-500 border-2 border-rose-300 text-white font-display text-xs sm:text-sm tracking-wider uppercase cursor-pointer flex items-center justify-center gap-2.5 shadow-[0_0_15px_rgba(225,29,72,0.35)] clip-chamfer-sm"
+            >
+              <span className="text-base sm:text-lg">⚔️</span>
+              <span className="font-black">ОНЛАЙН ПВП (КОМНАТА НА 2 ИГРОКА)</span>
+              <span className="px-1.5 py-0.5 bg-rose-950/80 border border-rose-400 text-[10px] text-rose-200 uppercase font-mono">
+                1 VS 1
+              </span>
             </button>
           </div>
         </div>

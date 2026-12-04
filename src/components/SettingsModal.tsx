@@ -1,14 +1,18 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 
 interface SettingsModalProps {
   isOpen: boolean;
   muted: boolean;
   articulatedKnees: boolean;
   oldGt4Model: boolean;
+  showFps: boolean;
+  currentNickname: string;
   onClose: () => void;
   onToggleMute: () => void;
   onToggleArticulatedKnees: () => void;
   onToggleOldGt4Model: () => void;
+  onToggleShowFps: () => void;
+  onSaveNickname: (nickname: string) => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -16,12 +20,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   muted,
   articulatedKnees,
   oldGt4Model,
+  showFps,
+  currentNickname,
   onClose,
   onToggleMute,
   onToggleArticulatedKnees,
   onToggleOldGt4Model,
+  onToggleShowFps,
+  onSaveNickname,
 }) => {
+  const [nickInput, setNickInput] = useState(currentNickname);
+  const [savedSuccess, setSavedSuccess] = useState(false);
+
+  useEffect(() => {
+    setNickInput(currentNickname);
+    setSavedSuccess(false);
+  }, [currentNickname, isOpen]);
+
   if (!isOpen) return null;
+
+  const handleSaveNick = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    onSaveNickname(nickInput.trim());
+    setSavedSuccess(true);
+    setTimeout(() => setSavedSuccess(false), 2000);
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/85 bg-tactical-grid backdrop-blur-sm flex items-center justify-center p-4">
@@ -43,6 +66,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <div className="space-y-3 mb-5">
+            {/* Nickname Editor */}
+            <div className="bg-slate-950 border-2 border-slate-800 p-3">
+              <div className="flex items-center justify-between mb-1.5">
+                <div className="font-display text-xs text-white">ВАШ НИКНЕЙМ</div>
+                {savedSuccess && (
+                  <span className="text-[10px] text-teal-400 font-bold uppercase animate-pulse">
+                    ✓ Сохранено
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-slate-400 mb-2">
+                Отображается в лобби, PvP битвах и комнате
+              </div>
+              <form onSubmit={handleSaveNick} className="flex gap-2">
+                <input
+                  type="text"
+                  maxLength={18}
+                  value={nickInput}
+                  onChange={(e) => {
+                    setNickInput(e.target.value);
+                    setSavedSuccess(false);
+                  }}
+                  placeholder="Введите никнейм..."
+                  className="flex-1 bg-slate-900 border border-slate-700 focus:border-teal-400 text-white text-xs px-3 py-2 outline-none clip-chamfer-sm font-display tracking-wider"
+                />
+                <button
+                  type="submit"
+                  className="arcade-btn px-3 py-2 bg-teal-400 hover:bg-teal-300 border border-teal-200 text-slate-950 font-display text-xs font-bold uppercase cursor-pointer"
+                >
+                  OK
+                </button>
+              </form>
+            </div>
+
             {/* Sound Toggle */}
             <div className="flex items-center justify-between bg-slate-950 border-2 border-slate-800 p-3">
               <div>
@@ -97,6 +154,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 }`}
               >
                 {oldGt4Model ? 'ВКЛ' : 'ВЫКЛ'}
+              </button>
+            </div>
+
+            {/* FPS Counter Toggle */}
+            <div className="flex items-center justify-between bg-slate-950 border-2 border-slate-800 p-3">
+              <div>
+                <div className="font-display text-xs text-white">СЧЕТЧИК FPS</div>
+                <div className="text-[11px] text-slate-400">Отображать текущую частоту кадров в углу экрана</div>
+              </div>
+              <button
+                type="button"
+                onClick={onToggleShowFps}
+                className={`arcade-btn px-4 py-1.5 border-2 font-display text-xs cursor-pointer ${
+                  showFps
+                    ? 'bg-teal-400 border-teal-200 text-slate-950 font-bold'
+                    : 'bg-slate-800 border-slate-600 text-slate-400'
+                }`}
+              >
+                {showFps ? 'ВКЛ' : 'ВЫКЛ'}
               </button>
             </div>
           </div>

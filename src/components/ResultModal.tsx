@@ -7,6 +7,7 @@ interface ResultModalProps {
   selectedChar: CharacterId;
   selectedEnemy: EnemyId;
   lastResult: BattleResult | null;
+  coins?: number;
   onRestart: () => void;
   onGoToMenu: () => void;
 }
@@ -16,6 +17,7 @@ export const ResultModal: React.FC<ResultModalProps> = ({
   selectedChar,
   selectedEnemy,
   lastResult,
+  coins,
   onRestart,
   onGoToMenu,
 }) => {
@@ -23,7 +25,12 @@ export const ResultModal: React.FC<ResultModalProps> = ({
 
   const isVictory = phase === 'VICTORY';
   const currentHero = CHARACTERS[selectedChar];
-  const currentBoss = ENEMIES[lastResult?.enemyId ?? selectedEnemy];
+  const isPvp = Boolean(lastResult?.pvpOpponentName);
+  const oppCharId = lastResult?.pvpOpponentCharId || 'videotaper';
+  const oppHeroName = CHARACTERS[oppCharId]?.name || 'Боец';
+  const opponentLabel = isPvp
+    ? `${lastResult?.pvpOpponentName} (${oppHeroName})`
+    : (ENEMIES[lastResult?.enemyId ?? selectedEnemy]?.name || 'Босс');
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/90 bg-tactical-grid backdrop-blur-sm flex items-center justify-center p-4">
@@ -45,8 +52,28 @@ export const ResultModal: React.FC<ResultModalProps> = ({
           </h1>
 
           <div className="text-xs font-display text-slate-400 mb-4">
-            {currentHero.name} VS {currentBoss.name}
+            {currentHero.name} VS {opponentLabel}
           </div>
+
+          {isVictory && typeof coins === 'number' && (
+            <div className="bg-amber-950/60 border-2 border-amber-400 p-2.5 mb-4 flex items-center justify-between clip-chamfer-sm shadow-[2px_2px_0px_#020617]">
+              <div className="flex items-center gap-2.5">
+                <span className="text-2xl leading-none animate-bounce">🪙</span>
+                <div className="text-left">
+                  <div className="text-[11px] font-display font-black text-amber-300 uppercase tracking-wide">
+                    НАГРАДА ЗА ПОБЕДУ
+                  </div>
+                  <div className="text-[10px] text-amber-200/80">Побеждён {opponentLabel}</div>
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="font-mono-num font-black text-amber-300 text-lg leading-none">
+                  +{lastResult?.enemyId && ENEMIES[lastResult.enemyId] ? ENEMIES[lastResult.enemyId].coinReward : 150} 🪙
+                </div>
+                <div className="text-[10px] font-display text-slate-300 mt-0.5">Баланс: {coins}</div>
+              </div>
+            </div>
+          )}
 
           {lastResult && (
             <div className="bg-slate-950 border-2 border-slate-800 p-3 mb-5 grid grid-cols-2 gap-3 text-center">
@@ -71,7 +98,7 @@ export const ResultModal: React.FC<ResultModalProps> = ({
               onClick={onRestart}
               className="arcade-btn flex-1 py-3 bg-teal-400 hover:bg-teal-300 border-2 border-teal-200 text-slate-950 font-display text-xs tracking-wider uppercase cursor-pointer font-bold"
             >
-              ▶ ЕЩЁ РАЗ
+              {isPvp ? '⚔️ В КОМНАТУ PVP' : '▶ ЕЩЁ РАЗ'}
             </button>
             <button
               type="button"

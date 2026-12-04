@@ -288,6 +288,8 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     accentTailwind: 'text-teal-300',
     cardBorderActive: 'border-teal-400 ring-2 ring-teal-400/30',
     buttonBg: 'bg-teal-400 hover:bg-teal-300 text-slate-950',
+    defaultUnlocked: true,
+    coinPrice: 0,
     summaryLines: [
       { icon: '👊', text: 'Удар руками и быстрый рывок ядра' },
       { icon: '⚡', text: 'Лазеры рук и бирюзовые шары из ядра' },
@@ -346,6 +348,8 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     accentTailwind: 'text-blue-400',
     cardBorderActive: 'border-blue-400 ring-2 ring-blue-400/30',
     buttonBg: 'bg-blue-500 hover:bg-blue-400 text-white',
+    defaultUnlocked: true,
+    coinPrice: 0,
     summaryLines: [
       { icon: '💥', text: 'Мощный удар с отбросом и таран' },
       { icon: '🔵', text: 'Синие шары и синее пламя из ядра' },
@@ -404,6 +408,8 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     accentTailwind: 'text-sky-300',
     cardBorderActive: 'border-sky-400 ring-2 ring-sky-400/30',
     buttonBg: 'bg-sky-400 hover:bg-sky-300 text-slate-950',
+    defaultUnlocked: false,
+    coinPrice: 300,
     summaryLines: [
       { icon: '🔨', text: 'Боевой режим: -35% урона, молот и жёлтые орбы с плеч' },
       { icon: '🛡️', text: 'Щит спереди 100 HP, полёт-раш +70% и огонь ядра' },
@@ -421,6 +427,8 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     accentTailwind: 'text-teal-300',
     cardBorderActive: 'border-teal-300 ring-2 ring-teal-300/30',
     buttonBg: 'bg-teal-400 hover:bg-teal-300 text-slate-950',
+    defaultUnlocked: false,
+    coinPrice: 300,
     summaryLines: [
       { icon: '⌨️', text: 'Печать на плече и 5х топот на 400 урона' },
       { icon: '🖥️', text: 'Звуковой экран 5с и турбо RTX 5090 2x' },
@@ -489,6 +497,8 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     accentTailwind: 'text-red-400',
     cardBorderActive: 'border-red-500 ring-2 ring-red-500/30',
     buttonBg: 'bg-red-500 hover:bg-red-400 text-white',
+    defaultUnlocked: false,
+    coinPrice: 1500,
     summaryLines: [
       { icon: '🩸', text: 'Коса 70, бросок косы 30/с (10с) и мега-лазер креста 200/с' },
       { icon: '🌀', text: 'Звуковой взрыв 50 и Астро-катушка 1.5x скорости' },
@@ -557,11 +567,103 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     accentTailwind: 'text-purple-400',
     cardBorderActive: 'border-purple-400 ring-2 ring-purple-400/30',
     buttonBg: 'bg-purple-500 hover:bg-purple-400 text-white',
+    defaultUnlocked: false,
+    coinPrice: 4000,
     summaryLines: [
       { icon: '⚔️', text: 'Меч 85, удар в пол 150, спин 100/с и телепорт руки за спину' },
       { icon: '📺', text: '3 режима экранов, комбо ядра (Лазер/Орб) и хил от лазеров' },
     ],
     skills: TVMAN_BASE_SKILLS,
+  },
+  speakerman: {
+    id: 'speakerman',
+    name: 'Upgrade Titan Speaker Man',
+    maxHp: 425,
+    maxShield: 0,
+    speed: 315,
+    radius: 48,
+    accentHex: '#ef4444',
+    accentTailwind: 'text-red-400',
+    cardBorderActive: 'border-red-500 ring-2 ring-red-500/30',
+    buttonBg: 'bg-red-500 hover:bg-red-400 text-white',
+    defaultUnlocked: false,
+    coinPrice: 1500,
+    summaryLines: [
+      { icon: '🔪', text: 'Нож 125 + 15/с (5с), звуковой взрыв 10/0.2с (-75% скор.)' },
+      { icon: '🔴', text: 'Бесконечный лазер ядра 40/с, 4 орба бластеров, Спин и Джетпак' },
+    ],
+    skills: [
+      {
+        id: 'utsm_punch',
+        slot: 0,
+        name: 'Удар (35 урона)',
+        shortLabel: 'Удар',
+        keyHint: 'ЛКМ/1',
+        icon: '👊',
+        cooldown: 1.4,
+        color: '#ef4444',
+      },
+      {
+        id: 'utsm_knife',
+        slot: 1,
+        name: 'Втыкнуть нож (125 + 15/с × 5с)',
+        shortLabel: 'Нож',
+        keyHint: 'ПКМ/Q',
+        icon: '🔪',
+        cooldown: 14.0,
+        color: '#dc2626',
+      },
+      {
+        id: 'utsm_core_laser',
+        slot: 2,
+        name: 'Лазер Ядра (40/с бесконечно, -50% скор., выкл в любой момент)',
+        shortLabel: 'Ядро',
+        keyHint: 'E/3',
+        icon: '🔴',
+        cooldown: 5.0,
+        color: '#f87171',
+      },
+      {
+        id: 'utsm_sound_blast',
+        slot: 3,
+        name: 'Звуковой взрыв (10/0.2с × 2с, -75% скор. обоих)',
+        shortLabel: 'Звук',
+        keyHint: 'R/4',
+        icon: '🔊',
+        cooldown: 8.5,
+        color: '#fb7185',
+      },
+      {
+        id: 'utsm_blasters',
+        slot: 4,
+        name: 'Бластеры (4 орба по 25 урона)',
+        shortLabel: 'Бластер',
+        keyHint: 'F/5',
+        icon: '💥',
+        cooldown: 4.0,
+        color: '#ef4444',
+      },
+      {
+        id: 'utsm_spin',
+        slot: 5,
+        name: 'Спин (полёт и бластеры во все стороны)',
+        shortLabel: 'Спин',
+        keyHint: 'C/6',
+        icon: '🌀',
+        cooldown: 25.0,
+        color: '#f43f5e',
+      },
+      {
+        id: 'utsm_jetpack',
+        slot: 6,
+        name: 'Джетпак (+70% скор. 4с, только Бластеры и Ядро)',
+        shortLabel: 'Джетпак',
+        keyHint: 'X/7',
+        icon: '🚀',
+        cooldown: 7.0,
+        color: '#fb923c',
+      },
+    ],
   },
 };
 
@@ -586,6 +688,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     accentHex: '#fbbf24',
     cardBorderActive: 'border-amber-400 ring-2 ring-amber-400/30',
     description: '7 жёлтых лазеров из пушек и ядра, а также мощный рывок для удара головой.',
+    coinReward: 150,
   },
   scientist: {
     id: 'scientist',
@@ -596,6 +699,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     accentHex: '#a3e635',
     cardBorderActive: 'border-lime-400 ring-2 ring-lime-400/30',
     description: 'Телепорт в дыму, кислота справа, жёлтый лазер слева, колонки-отброс и лезвия вблизи.',
+    coinReward: 165,
   },
   skull: {
     id: 'skull',
@@ -606,6 +710,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     accentHex: '#f59e0b',
     cardBorderActive: 'border-amber-500 ring-2 ring-amber-500/30',
     description: 'Непрерывный таран через всю карту; вблизи изрыгает кислоту на 150 урона.',
+    coinReward: 100,
   },
   detainer: {
     id: 'detainer',
@@ -616,6 +721,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     accentHex: '#fb923c',
     cardBorderActive: 'border-orange-400 ring-2 ring-orange-400/30',
     description: 'Сверхбыстрый. Удар 40, лазер 30/с (5с), ловит до 3 орбов и хилится от лазеров.',
+    coinReward: 195,
   },
   astroufo: {
     id: 'astroufo',
@@ -626,6 +732,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     accentHex: '#ef4444',
     cardBorderActive: 'border-red-500 ring-2 ring-red-500/30',
     description: 'Бластер 100, дэш на полкарты, лазер из глаз 25/с. Вторая фаза вместе с Astro Deteiner!',
+    coinReward: 280,
   },
 };
 
@@ -636,6 +743,7 @@ export const CHARACTER_LIST: CharacterDef[] = [
   CHARACTERS.pcman,
   CHARACTERS.executioner,
   CHARACTERS.tvman,
+  CHARACTERS.speakerman,
 ];
 
 export const ENEMY_LIST: EnemyDef[] = [

@@ -30,7 +30,8 @@ export type SpriteKey =
   | 'astroufo_broken'
   | 'exec_coil'
   | 'exec_scythe_cross'
-  | 'exec_scythe_blade';
+  | 'exec_scythe_blade'
+  | 'speakerman_knife';
 
 const SPRITE_URLS: Partial<Record<SpriteKey, string>> = {
   videotaper: './assets/aistudio/IMG_20261201_213351_489_6f940939.jpg',
@@ -44,6 +45,8 @@ const SPRITE_URLS: Partial<Record<SpriteKey, string>> = {
   exec_scythe_cross: './assets/aistudio/5224577654458099742_90cd27e2.jpg',
   exec_scythe_blade: './assets/aistudio/5226559700260824304_8e5a3402.jpg',
   tvman: './assets/aistudio/5228927339637449076_227ef43c.jpg',
+  speakerman: './assets/aistudio/____________317_20261204015507_dbcec288.png',
+  speakerman_knife: './assets/aistudio/____________317_20261204020450_a3d6f331.png',
   gman4: './assets/aistudio/gt4_remodel_transparent.png',
   gman4_old: './assets/aistudio/____________316_20261201223208_afab1bde.png',
   scientist: './assets/aistudio/____________300_20261202092043_3ad5846c.png',

@@ -5,7 +5,9 @@ import { BottomHud } from './components/BottomHud';
 import { SelectionModal } from './components/SelectionModal';
 import { ResultModal } from './components/ResultModal';
 import { SettingsModal } from './components/SettingsModal';
+import { PvpModal } from './components/PvpModal';
 import { TopHud } from './components/TopHud';
+import { FpsCounter } from './components/FpsCounter';
 import { CHARACTERS, ENEMIES } from './data/roster';
 import {
   BattleResult,
@@ -13,7 +15,21 @@ import {
   EnemyId,
   GamePhase,
   HudSnapshot,
+  PvpRoomSummary,
 } from './types/game';
+import { pvpClient } from './network/pvpClient';
+import {
+  getCustomNickname,
+  getUserProfile,
+  loadLocalCoins,
+  saveLocalCoins,
+  setCustomNickname,
+  syncCoinsWithServer,
+  addCoinOnServer,
+  loadUnlockedChars,
+  saveUnlockedChars,
+  UserProfile,
+} from './utils/userProfile';
 
 function buildInitialHud(charId: CharacterId, enemyId: EnemyId): HudSnapshot {
   const hero = CHARACTERS[charId];
@@ -59,9 +75,65 @@ export default function App() {
       return false;
     }
   });
+  const [showFps, setShowFps] = useState(() => {
+    try {
+      return localStorage.getItem('titan_arena_show_fps') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [userProfile, setUserProfile] = useState<UserProfile>(() => getUserProfile());
+  const [customNickname, setCustomNicknameState] = useState<string>(() => getCustomNickname());
+  const [coins, setCoins] = useState<number>(() => loadLocalCoins(getUserProfile().id));
+  const [unlockedChars, setUnlockedChars] = useState<Record<string, boolean>>(() => loadUnlockedChars(getUserProfile().id));
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pvpOpen, setPvpOpen] = useState(false);
   const [lastResult, setLastResult] = useState<BattleResult | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(() => buildInitialHud('videotaper', 'gman4'));
+
+  const awardVictoryCoinRef = useRef<(enemyId?: EnemyId) => void>(() => {});
+
+  const awardVictoryCoin = useCallback((enemyId?: EnemyId) => {
+    const reward = enemyId && ENEMIES[enemyId] ? ENEMIES[enemyId].coinReward : 150;
+    setCoins((prev) => {
+      const next = prev + reward;
+      saveLocalCoins(userProfile.id, next);
+      addCoinOnServer(userProfile.id, reward).catch(() => {});
+      return next;
+    });
+  }, [userProfile.id]);
+
+  useEffect(() => {
+    awardVictoryCoinRef.current = awardVictoryCoin;
+  }, [awardVictoryCoin]);
+
+  const handleUnlockChar = useCallback((charId: CharacterId) => {
+    const charDef = CHARACTERS[charId];
+    if (!charDef || unlockedChars[charId]) return;
+    const price = charDef.coinPrice ?? 0;
+    if (coins >= price) {
+      setCoins((prev) => {
+        const next = Math.max(0, prev - price);
+        saveLocalCoins(userProfile.id, next);
+        addCoinOnServer(userProfile.id, -price).catch(() => {});
+        return next;
+      });
+      setUnlockedChars((prev) => {
+        const next = { ...prev, [charId]: true };
+        saveUnlockedChars(userProfile.id, next);
+        return next;
+      });
+    }
+  }, [coins, userProfile.id, unlockedChars]);
+
+  // Synchronize coins with server if available (keeps localStorage as resilient source)
+  useEffect(() => {
+    syncCoinsWithServer(userProfile.id, coins).then((synced) => {
+      if (synced !== coins) {
+        setCoins(synced);
+      }
+    });
+  }, [userProfile.id]);
 
   useEffect(() => {
     engineRef.current?.setArticulatedKnees(articulatedKnees);
@@ -105,6 +177,9 @@ export default function App() {
       (result) => {
         setLastResult(result);
         setPhase(result.outcome);
+        if (result.outcome === 'VICTORY' && !result.pvpOpponentName) {
+          awardVictoryCoinRef.current(result.enemyId);
+        }
       }
     );
     engine.setArticulatedKnees(articulatedKnees);
@@ -157,6 +232,39 @@ export default function App() {
     []
   );
 
+  const startPvpBattle = useCallback((matchRoom: PvpRoomSummary, isHost: boolean) => {
+    const me = isHost ? matchRoom.host : matchRoom.guest;
+    const opp = isHost ? matchRoom.guest : matchRoom.host;
+    if (!me || !opp) return;
+
+    sfxRef.current.init();
+    setPvpOpen(false);
+    setSelectedChar(me.character);
+    setLastResult(null);
+    setPhase('PLAYING');
+
+    pvpClient.setHandlers({
+      onOpponentSync: (state) => {
+        engineRef.current?.applyRemoteSync(state);
+      },
+      onOpponentEvent: (event) => {
+        engineRef.current?.applyRemoteEvent(event);
+      },
+      onOpponentLeft: () => {
+        engineRef.current?.applyRemoteEvent({ kind: 'forfeit' });
+      },
+    });
+
+    engineRef.current?.startPvpBattle({
+      myCharId: me.character,
+      opponentCharId: opp.character,
+      opponentName: opp.name,
+      isHost,
+      onSyncState: (state) => pvpClient.sendGameSync(state),
+      onEvent: (event) => pvpClient.sendGameEvent(event),
+    });
+  }, []);
+
   // Keyboard & mouse combat controls
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -181,6 +289,10 @@ export default function App() {
       } else if (e.code === 'Digit7' || e.code === 'KeyX') {
         engine.triggerSkill(6);
       } else if (e.code === 'Escape') {
+        if (engine.isPvpMode) {
+          pvpClient.sendGameEvent({ kind: 'forfeit' });
+          pvpClient.leaveRoom();
+        }
         engine.stop();
         setPhase('MENU');
       }
@@ -199,8 +311,18 @@ export default function App() {
   }, [phase]);
 
   const handleOpenMenu = useCallback(() => {
+    if (engineRef.current?.isPvpMode) {
+      pvpClient.sendGameEvent({ kind: 'forfeit' });
+      pvpClient.leaveRoom();
+    }
     engineRef.current?.stop();
     setPhase('MENU');
+  }, []);
+
+  const handleSaveNickname = useCallback((nickname: string) => {
+    setCustomNickname(nickname);
+    setCustomNicknameState(getCustomNickname());
+    setUserProfile(getUserProfile());
   }, []);
 
   const handleOpenSettings = useCallback(() => {
@@ -221,6 +343,16 @@ export default function App() {
       const next = !prev;
       try {
         localStorage.setItem('titan_arena_old_gt4', String(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const handleToggleShowFps = useCallback(() => {
+    setShowFps((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('titan_arena_show_fps', String(next));
       } catch {}
       return next;
     });
@@ -259,9 +391,11 @@ export default function App() {
 
         <TopHud
           hud={hud}
+          coins={coins}
           muted={muted}
           forceLandscape={forceLandscape}
           onOpenMenu={handleOpenMenu}
+          onOpenSettings={handleOpenSettings}
           onToggleLandscape={handleToggleLandscape}
           onToggleMute={handleToggleMute}
         />
@@ -275,14 +409,19 @@ export default function App() {
         />
       </div>
 
+      {showFps && <FpsCounter phase={phase} forceLandscape={forceLandscape} />}
+
       <SelectionModal
         phase={phase}
         selectedChar={selectedChar}
         selectedEnemy={selectedEnemy}
         forceLandscape={forceLandscape}
         lastResult={lastResult}
+        coins={coins}
+        userProfile={userProfile}
         oldGt4Model={oldGt4Model}
         articulatedKnees={articulatedKnees}
+        unlockedChars={unlockedChars}
         onSelectCharAndPlay={(charId) => startBattle(charId, selectedEnemy)}
         onSelectEnemy={(enemyId) => {
           setSelectedEnemy(enemyId);
@@ -290,7 +429,9 @@ export default function App() {
         }}
         onStartBattle={() => startBattle(selectedChar, selectedEnemy)}
         onToggleLandscape={handleToggleLandscape}
+        onUnlockChar={handleUnlockChar}
         onOpenSettings={handleOpenSettings}
+        onOpenPvp={() => setPvpOpen(true)}
       />
 
       <ResultModal
@@ -298,11 +439,32 @@ export default function App() {
         selectedChar={selectedChar}
         selectedEnemy={selectedEnemy}
         lastResult={lastResult}
-        onRestart={() => startBattle(selectedChar, selectedEnemy)}
+        coins={coins}
+        onRestart={() => {
+          if (lastResult?.pvpOpponentName) {
+            engineRef.current?.stop();
+            setPhase('MENU');
+            setPvpOpen(true);
+          } else {
+            startBattle(selectedChar, selectedEnemy);
+          }
+        }}
         onGoToMenu={() => {
+          if (lastResult?.pvpOpponentName) {
+            pvpClient.leaveRoom();
+          }
           engineRef.current?.stop();
           setPhase('MENU');
         }}
+      />
+
+      <PvpModal
+        isOpen={pvpOpen}
+        userProfile={userProfile}
+        selectedChar={selectedChar}
+        onClose={() => setPvpOpen(false)}
+        onStartPvpMatch={startPvpBattle}
+        onSelectChar={(charId) => setSelectedChar(charId)}
       />
 
       <SettingsModal
@@ -310,10 +472,14 @@ export default function App() {
         muted={muted}
         articulatedKnees={articulatedKnees}
         oldGt4Model={oldGt4Model}
+        showFps={showFps}
+        currentNickname={customNickname || userProfile.displayName}
         onClose={() => setSettingsOpen(false)}
         onToggleMute={handleToggleMute}
         onToggleArticulatedKnees={handleToggleArticulatedKnees}
         onToggleOldGt4Model={handleToggleOldGt4Model}
+        onToggleShowFps={handleToggleShowFps}
+        onSaveNickname={handleSaveNickname}
       />
     </div>
   );

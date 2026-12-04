@@ -1,4 +1,4 @@
-export type CharacterId = 'videotaper' | 'brute' | 'titan' | 'pcman' | 'executioner' | 'tvman';
+export type CharacterId = 'videotaper' | 'brute' | 'titan' | 'pcman' | 'executioner' | 'tvman' | 'speakerman';
 export type EnemyId = 'gman4' | 'scientist' | 'skull' | 'detainer' | 'astroufo';
 export type GamePhase = 'MENU' | 'PLAYING' | 'VICTORY' | 'DEFEAT';
 
@@ -24,6 +24,8 @@ export interface CharacterDef {
   accentTailwind: string;
   cardBorderActive: string;
   buttonBg: string;
+  coinPrice?: number;
+  defaultUnlocked?: boolean;
   summaryLines: { icon: string; text: string }[];
   skills: SkillDef[];
 }
@@ -37,6 +39,7 @@ export interface EnemyDef {
   accentHex: string;
   cardBorderActive: string;
   description: string;
+  coinReward: number;
 }
 
 export interface HudSnapshot {
@@ -56,6 +59,8 @@ export interface HudSnapshot {
   titanBattleMode?: boolean;
   tvmanScreenMode?: 'red' | 'orange' | 'white';
   tvmanSwordLost?: boolean;
+  speakermanCoreLaserActive?: boolean;
+  speakermanJetpackActive?: boolean;
   cutsceneActive?: boolean;
   damageDealt: number;
   elapsedSeconds: number;
@@ -64,8 +69,25 @@ export interface HudSnapshot {
 export interface BattleResult {
   outcome: 'VICTORY' | 'DEFEAT';
   charId: CharacterId;
-  enemyId: EnemyId;
+  enemyId?: EnemyId;
+  pvpOpponentName?: string;
+  pvpOpponentCharId?: CharacterId;
   damageDealt: number;
   elapsedSeconds: number;
   remainingHp: number;
+}
+
+export interface PvpPlayerInfo {
+  id: string;
+  name: string;
+  character: CharacterId;
+  isHost: boolean;
+}
+
+export interface PvpRoomSummary {
+  code: string;
+  hasPassword: boolean;
+  host: PvpPlayerInfo;
+  guest?: PvpPlayerInfo;
+  matchActive: boolean;
 }

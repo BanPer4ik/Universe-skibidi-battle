@@ -1,4 +1,4 @@
-type SampleKey = 'orb' | 'explosion' | 'laser' | 'fire';
+type SampleKey = 'orb' | 'explosion' | 'laser' | 'fire' | 'speakerWave' | 'speakerJetpack';
 export type BgmMode = 'menu' | 'battle' | 'none';
 
 const SAMPLE_URLS: Record<SampleKey, string> = {
@@ -6,6 +6,8 @@ const SAMPLE_URLS: Record<SampleKey, string> = {
   explosion: './assets/aistudio/astro-mothership-laser-boom_36b03d13.mp3',
   laser: './assets/aistudio/g-toilet-lasers_538343d5.mp3',
   fire: './assets/aistudio/fire-of-update-titan-cameraman_e0c23430.mp3',
+  speakerWave: './assets/aistudio/Voicy_UTSM_Sound_Wave_47d0e211.mp3',
+  speakerJetpack: './assets/aistudio/Voicy_UTSM_Jetpack_4cbc8aa6.mp3',
 };
 
 const BGM_URLS: Record<Exclude<BgmMode, 'none'>, string> = {
@@ -390,6 +392,32 @@ export class SoundFX {
   public speakerWave() {
     this.playTone(110, 42, 0.34, 'sawtooth', 0.22);
     this.playTone(165, 60, 0.32, 'triangle', 0.16);
+  }
+
+  public utsmSoundWave() {
+    const played = this.playSample('speakerWave', {
+      offset: 0,
+      gain: 0.56,
+      fadeIn: 0.008,
+      fadeOut: 0.16,
+      minInterval: 0.25,
+    });
+    if (!played) {
+      this.speakerWave();
+    }
+  }
+
+  public utsmJetpack() {
+    const played = this.playSample('speakerJetpack', {
+      offset: 0,
+      gain: 0.5,
+      fadeIn: 0.008,
+      fadeOut: 0.18,
+      minInterval: 0.25,
+    });
+    if (!played) {
+      this.dash();
+    }
   }
 
   public hammerHit() {

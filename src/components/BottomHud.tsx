@@ -126,12 +126,30 @@ export const BottomHud: React.FC<BottomHudProps> = ({
             </div>
           </div>
         )}
+        {charId === 'speakerman' && (hud.speakermanCoreLaserActive || hud.speakermanJetpackActive) && (
+          <div className="flex flex-wrap justify-end gap-1">
+            {hud.speakermanCoreLaserActive && (
+              <div className="px-2 py-0.5 bg-red-500/25 border border-red-400/80 text-[10px] font-display font-bold text-red-200 tracking-wide uppercase">
+                🔴 Ядро активно (нажмите для выкл)
+              </div>
+            )}
+            {hud.speakermanJetpackActive && (
+              <div className="px-2 py-0.5 bg-orange-500/20 border border-orange-400/75 text-[10px] font-display font-bold text-orange-200 tracking-wide uppercase">
+                🚀 Джетпак: только Бластеры и Ядро
+              </div>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap justify-end gap-1 sm:gap-1.5">
           {skills.map((skill, idx) => {
             const cd = hud.cooldowns[idx] ?? 0;
             const maxCd = hud.maxCooldowns[idx] || 1;
             const isInfinite = !Number.isFinite(cd);
-            const onCooldown = isInfinite || cd > 0.05;
+            const isSpeakerCoreToggleOn = charId === 'speakerman' && idx === 2 && Boolean(hud.speakermanCoreLaserActive);
+            const isJetpackRestricted =
+              charId === 'speakerman' && Boolean(hud.speakermanJetpackActive) && idx !== 2 && idx !== 4;
+            const onCooldown = isInfinite || (cd > 0.05 && !isSpeakerCoreToggleOn);
+            const isDisabled = onCooldown || isJetpackRestricted;
             const pct = isInfinite
               ? 100
               : onCooldown
@@ -146,7 +164,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
                   e.stopPropagation();
                   onTriggerSkill(skill.slot);
                 }}
-                disabled={onCooldown}
+                disabled={isDisabled}
                 title={`${skill.name} (${skill.keyHint})`}
                 className={`skill-btn clip-chamfer-sm relative overflow-hidden ${
                   isSevenSkills
@@ -155,13 +173,17 @@ export const BottomHud: React.FC<BottomHudProps> = ({
                       ? 'w-[48px] h-[48px] sm:w-[60px] sm:h-[60px]'
                       : 'w-[56px] h-[56px] sm:w-[64px] sm:h-[64px]'
                 } bg-slate-950/95 border-2 flex flex-col items-center justify-center cursor-pointer select-none ${
-                  onCooldown
-                    ? 'border-slate-700 opacity-75 cursor-not-allowed'
-                    : isBattleMode
-                      ? 'border-amber-400 hover:border-amber-200'
-                      : charId === 'tvman'
-                        ? 'border-purple-400 hover:border-purple-200'
-                        : 'border-teal-400 hover:border-teal-200'
+                  isSpeakerCoreToggleOn
+                    ? 'border-red-400 bg-red-950/80 ring-2 ring-red-400/50 animate-pulse'
+                    : isDisabled
+                      ? 'border-slate-700 opacity-60 cursor-not-allowed'
+                      : isBattleMode
+                        ? 'border-amber-400 hover:border-amber-200'
+                        : charId === 'tvman'
+                          ? 'border-purple-400 hover:border-purple-200'
+                          : charId === 'speakerman'
+                            ? 'border-red-500 hover:border-red-300'
+                            : 'border-teal-400 hover:border-teal-200'
                 }`}
               >
                 {onCooldown && (
@@ -172,7 +194,15 @@ export const BottomHud: React.FC<BottomHudProps> = ({
                 )}
                 <span className="relative z-10 text-base sm:text-lg leading-none">{skill.icon}</span>
                 <span className="relative z-10 text-[9px] sm:text-[10px] font-bold text-slate-100 leading-tight mt-0.5 truncate max-w-[92%]">
-                  {isInfinite ? 'Сломана' : onCooldown ? `${cd.toFixed(1)}с` : skill.shortLabel}
+                  {isInfinite
+                    ? 'Сломана'
+                    : isSpeakerCoreToggleOn
+                      ? 'ВЫКЛ'
+                      : onCooldown
+                        ? `${cd.toFixed(1)}с`
+                        : isJetpackRestricted
+                          ? 'Блок'
+                          : skill.shortLabel}
                 </span>
                 <span className="relative z-10 text-[8px] font-mono-num text-slate-400 leading-none">
                   {isInfinite ? '∞' : skill.keyHint}

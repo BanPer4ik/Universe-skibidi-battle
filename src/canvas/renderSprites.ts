@@ -23,7 +23,12 @@ export type AttackAnimKind =
   | 'astro_speed'
   | 'tv_sword_slash'
   | 'tv_sword_slam'
-  | 'tv_screen_mode';
+  | 'tv_screen_mode'
+  | 'speaker_knife'
+  | 'speaker_sound_blast'
+  | 'speaker_blasters'
+  | 'speaker_spin'
+  | 'speaker_jetpack';
 
 export interface DetainerHeldOrbVisual {
   slot: 0 | 1 | 2;
@@ -83,6 +88,11 @@ export interface SpriteRenderOptions {
   tvmanCoreLaserActive?: boolean;
   tvmanSpinActive?: boolean;
   tvmanClawAbsorb?: number;
+  speakerCoreLaserActive?: boolean;
+  speakerJetpackActive?: boolean;
+  speakerSpinActive?: boolean;
+  speakerSoundBlastProgress?: number;
+  speakerKnifeMissing?: boolean;
 }
 
 function lobbyGagProgress(
@@ -443,6 +453,86 @@ export function drawScytheProjectile(
   ctx.restore();
 }
 
+function drawSpeakerKnifeAsset(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  rotRad: number,
+  glowAlpha = 0,
+  time = 0
+) {
+  const knifeLoaded = getLoadedSprite('speakerman_knife');
+  ctx.save();
+  ctx.rotate(rotRad);
+  if (knifeLoaded) {
+    // Source sprite blade points LEFT (-X) and handle is on RIGHT (+X).
+    // Mirror horizontally so handle grip is at origin and blade extends toward +X.
+    ctx.scale(-1, 1);
+    const scale = size / Math.max(knifeLoaded.width, knifeLoaded.height);
+    const dw = knifeLoaded.width * scale;
+    const dh = knifeLoaded.height * scale;
+    const gripX = dw * 0.82;
+    const gripY = dh * 0.54;
+    if (glowAlpha > 0.05) {
+      drawFastGlow(ctx, dw * 0.16 - gripX, dh * 0.45 - gripY, size * 0.36, '#ef4444', glowAlpha);
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(knifeLoaded.canvas, -gripX, -gripY, dw, dh);
+  } else {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-size * 0.15, -3, size * 0.25, 6);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(size * 0.08, -7, 6, 14);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.moveTo(size * 0.14, -5);
+    ctx.lineTo(size * 0.85, 0);
+    ctx.lineTo(size * 0.14, 5);
+    ctx.closePath();
+    ctx.fill();
+  }
+  if (glowAlpha > 0.35 && time >= 0) {
+    drawStarFlare(ctx, size * 0.72, 0, size * 0.2, '#fecaca', glowAlpha * 0.8);
+  }
+  ctx.restore();
+}
+
+export function drawSpeakerKnifeEmbedded(
+  ctx: CanvasRenderingContext2D,
+  targetX: number,
+  targetY: number,
+  targetRadius: number,
+  time: number
+) {
+  const knifeLoaded = getLoadedSprite('speakerman_knife');
+  const wx = targetX - targetRadius * 0.14;
+  const wy = targetY - targetRadius * 0.08;
+  const quiver = Math.sin(time * 34) * 0.04;
+  const bleedPulse = 0.6 + Math.sin(time * 14) * 0.25;
+
+  ctx.save();
+  ctx.translate(wx, wy);
+  // Wound bleed glow
+  drawFastGlow(ctx, 0, 0, targetRadius * 0.45, '#dc2626', bleedPulse * 0.85);
+  ctx.rotate(2.48 + quiver);
+  if (knifeLoaded) {
+    const size = Math.max(44, targetRadius * 1.18);
+    const scale = size / Math.max(knifeLoaded.width, knifeLoaded.height);
+    const dw = knifeLoaded.width * scale;
+    const dh = knifeLoaded.height * scale;
+    ctx.imageSmoothingEnabled = false;
+    // Tip (left edge of sprite, x=0.14*dw) buried right into wound center (0,0)
+    ctx.drawImage(knifeLoaded.canvas, -dw * 0.16, -dh * 0.46, dw, dh);
+  } else {
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(0, -4, 34, 8);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(30, -8, 6, 16);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(36, -3, 14, 6);
+  }
+  ctx.restore();
+}
+
 export function getHeroCoreOffsetY(radius: number): number {
   return -radius * 0.31;
 }
@@ -501,6 +591,10 @@ function computeHeroPose(
     tvmanCoreLaserActive?: boolean;
     tvmanSpinActive?: boolean;
     tvmanClawAbsorb?: number;
+    speakerCoreLaserActive?: boolean;
+    speakerJetpackActive?: boolean;
+    speakerSpinActive?: boolean;
+    speakerSoundBlastProgress?: number;
   }
 ) {
   const {
@@ -530,6 +624,10 @@ function computeHeroPose(
     tvmanSpinActive = false,
     tvmanScreenActive = false,
     tvmanCoreLaserActive = false,
+    speakerCoreLaserActive = false,
+    speakerJetpackActive = false,
+    speakerSpinActive = false,
+    speakerSoundBlastProgress = 0,
   } = opts;
   const facingLeft = Math.cos(angle) < -0.05;
   let stepBounce = isMoving ? Math.abs(Math.sin(walkPhase)) * 6 : 0;
@@ -543,6 +641,10 @@ function computeHeroPose(
     stepBounce = 10 + Math.sin(time * 13) * 3.5;
   } else if (charId === 'titan' && titanHammerSpin) {
     stepBounce = 4 + Math.abs(Math.sin(time * 18)) * 4;
+  } else if (charId === 'speakerman' && speakerSpinActive) {
+    stepBounce = 22 + Math.sin(time * 20) * 5;
+  } else if (charId === 'speakerman' && speakerJetpackActive) {
+    stepBounce = 13 + Math.sin(time * 14) * 3.5;
   } else if (charId === 'tvman' && tvmanSpinActive) {
     stepBounce = 5 + Math.abs(Math.sin(time * 18)) * 4;
   } else if (charId === 'tvman' && attackKind === 'tv_sword_slam' && attackSwing > 0) {
@@ -553,6 +655,26 @@ function computeHeroPose(
       const u = (prog - 0.45) / 0.2;
       stepBounce = 34 * (1 - u * u);
     }
+  }
+
+  const lobbyTvEmote =
+    lobbyAnim && charId === 'tvman' ? lobbyGagProgress(time, 1.5, 6.2, 1.1, 2.8) : 0;
+  const lobbySpeakerGroove =
+    lobbyAnim && charId === 'speakerman' ? lobbyGagProgress(time, 0.5, 5.8, 0.9, 2.7) : 0;
+
+  if (lobbySpeakerGroove > 0) {
+    stepBounce = 14 * lobbySpeakerGroove + Math.sin(time * 13) * 2.5 * lobbySpeakerGroove;
+  } else if (
+    charId === 'speakerman' &&
+    !isMoving &&
+    !isDashing &&
+    !speakerSpinActive &&
+    !speakerJetpackActive &&
+    speakerSoundBlastProgress === 0 &&
+    attackSwing === 0
+  ) {
+    // Rhythmic bass groove bounce when Speaker Man stands idle
+    stepBounce = Math.pow(Math.max(0, Math.sin(time * 5.2)), 2) * 3.0;
   }
 
   const swingWave = attackSwing > 0 ? Math.sin(attackSwing * Math.PI) : 0;
@@ -616,7 +738,30 @@ function computeHeroPose(
   else if (castAnim > 0 && (attackKind === 'lasers' || attackKind === 'shoulder_orbs')) {
     bodyLean = charId === 'titan' ? -0.09 : charId === 'pcman' ? -0.14 : 0;
   } else if (charId === 'pcman' && rtxActive) bodyLean = isMoving ? 0.28 : 0.12;
-  else if (isMoving) bodyLean = 0.06;
+  else if (charId === 'speakerman' && speakerSpinActive) bodyLean = 0.16;
+  else if (charId === 'speakerman' && speakerSoundBlastProgress > 0) {
+    if (speakerSoundBlastProgress < 0.19) {
+      bodyLean = -0.18 * (speakerSoundBlastProgress / 0.19);
+    } else if (speakerSoundBlastProgress < 0.30) {
+      const u = (speakerSoundBlastProgress - 0.19) / 0.11;
+      bodyLean = -0.18 + u * 0.40;
+    } else {
+      bodyLean = 0.22 * (1 - (speakerSoundBlastProgress - 0.30) / 0.70);
+    }
+  } else if (charId === 'speakerman' && speakerCoreLaserActive) {
+    bodyLean = -0.14;
+  } else if (charId === 'speakerman' && attackKind === 'speaker_knife' && attackSwing > 0) {
+    const prog = 1 - attackSwing;
+    bodyLean = prog < 0.26 ? -0.22 * (prog / 0.26) : 0.35 * Math.sin(((prog - 0.26) / 0.74) * Math.PI);
+  } else if (charId === 'speakerman' && speakerJetpackActive) {
+    bodyLean = isMoving ? 0.3 : 0.14;
+  } else if (lobbyTvEmote > 0) {
+    bodyLean = -0.08 * lobbyTvEmote;
+  } else if (lobbySpeakerGroove > 0) {
+    bodyLean = Math.sin(time * 6.5) * 0.11 * lobbySpeakerGroove;
+  } else if (charId === 'speakerman' && !isMoving && !isDashing && !speakerCoreLaserActive && attackSwing === 0) {
+    bodyLean = Math.sin(time * 2.6) * 0.035;
+  } else if (isMoving) bodyLean = 0.06;
 
   const lobbySit = forceSit
     ? 1
@@ -839,11 +984,80 @@ function computeHeroPose(
     } else {
       backArmAngle = 0.12 + Math.sin(time * 2.5) * 0.045;
     }
-  } else if (charId === 'tvman' && lobbyAnim) {
-    const tvPulse = lobbyGagProgress(time, 2.0, 6.2, 1.2, 2.4);
-    if (tvPulse > 0) {
-      backArmAngle = 0.35 * tvPulse;
-      frontArmAngle = -0.35 * tvPulse;
+  } else if (charId === 'tvman') {
+    if (lobbyTvEmote > 0) {
+      // Menacing Sword Flourish + Screen Threat pose
+      backArmAngle = 1.75 * lobbyTvEmote;
+      backArmThrust = 8 * lobbyTvEmote;
+      frontArmAngle = 0.45 * lobbyTvEmote;
+    } else if (!isMoving && !isDashing && attackSwing === 0 && castAnim === 0) {
+      // Distinct asymmetric swordsman guard idle
+      backArmAngle = 0.24 + Math.sin(time * 1.6) * 0.035;
+      frontArmAngle = 0.06 - Math.sin(time * 1.6) * 0.02;
+    }
+  } else if (charId === 'speakerman' && speakerSpinActive) {
+    backArmAngle = 1.28;
+    frontArmAngle = -1.28;
+    backArmThrust = 8;
+    frontArmThrust = 8;
+  } else if (charId === 'speakerman' && speakerSoundBlastProgress > 0) {
+    if (speakerSoundBlastProgress < 0.19) {
+      // Phase 1: cross both arms high over head
+      const u = speakerSoundBlastProgress / 0.19;
+      backArmAngle = 2.52 * u;
+      frontArmAngle = -2.52 * u;
+    } else if (speakerSoundBlastProgress < 0.30) {
+      // Phase 2: snap arms sharply down & wide!
+      const u = (speakerSoundBlastProgress - 0.19) / 0.11;
+      const snap = 1 - Math.pow(1 - u, 2.4);
+      backArmAngle = 2.52 - snap * 3.12;
+      frontArmAngle = -2.52 + snap * 3.12;
+      backArmThrust = 10 * snap;
+      frontArmThrust = 10 * snap;
+    } else {
+      const u = (speakerSoundBlastProgress - 0.30) / 0.70;
+      const vib = Math.sin(time * 32) * 0.08 * (1 - u);
+      backArmAngle = -0.60 * (1 - u * 0.65) + vib;
+      frontArmAngle = 0.60 * (1 - u * 0.65) - vib;
+    }
+  } else if (charId === 'speakerman' && attackKind === 'speaker_knife' && attackSwing > 0) {
+    const prog = 1 - attackSwing;
+    if (prog < 0.25) {
+      const u = prog / 0.25;
+      backArmAngle = 0.45 * u;
+      frontArmAngle = -2.15 * u;
+    } else {
+      const u = (prog - 0.25) / 0.75;
+      const snap = 1 - Math.pow(1 - u, 2.2);
+      frontArmAngle = -2.15 + snap * 1.45;
+      frontArmThrust = 26 * Math.sin(u * Math.PI);
+      backArmAngle = 0.55 * (1 - u);
+    }
+  } else if (charId === 'speakerman' && attackKind === 'speaker_blasters' && castAnim > 0) {
+    const localAim = facingLeft ? Math.atan2(Math.sin(angle), -Math.cos(angle)) : angle;
+    const aimArm = localAim - Math.PI / 2 - bodyLean;
+    backArmAngle = aimArm;
+    frontArmAngle = aimArm;
+    const recoil = -8 * Math.max(0, castAnim - 0.25);
+    backArmThrust = recoil;
+    frontArmThrust = recoil;
+  } else if (charId === 'speakerman' && speakerCoreLaserActive) {
+    const vib = Math.sin(time * 34) * 0.045;
+    backArmAngle = 0.76 + vib;
+    frontArmAngle = -0.76 - vib;
+  } else if (charId === 'speakerman' && speakerJetpackActive) {
+    backArmAngle = 0.65;
+    frontArmAngle = 0.54;
+  } else if (charId === 'speakerman') {
+    if (lobbySpeakerGroove > 0) {
+      // Jetpack hop + raised twirling knife & pumping blaster arm
+      frontArmAngle = -1.72 * lobbySpeakerGroove + Math.sin(time * 14) * 0.18 * lobbySpeakerGroove;
+      frontArmThrust = 6 * lobbySpeakerGroove;
+      backArmAngle = 0.78 * lobbySpeakerGroove - Math.sin(time * 14) * 0.16 * lobbySpeakerGroove;
+    } else if (!isMoving && !isDashing && attackSwing === 0 && castAnim === 0) {
+      // Energetic cocked blaster guard bouncing to the beat
+      backArmAngle = -0.22 + Math.sin(time * 5.2) * 0.085;
+      frontArmAngle = 0.22 - Math.sin(time * 5.2 + 0.4) * 0.085;
     }
   }
 
@@ -855,6 +1069,8 @@ function computeHeroPose(
     lobbyScratch,
     lobbyFlex,
     lobbyType,
+    lobbyTvEmote,
+    lobbySpeakerGroove,
     armWalk,
     swingWave,
     castWave,
@@ -891,7 +1107,9 @@ function getHeroMetrics(charId: CharacterId, loaded: LoadedSprite, radius: numbe
         ? Math.min(neckY, Math.round(sh * 0.22))
         : charId === 'tvman'
           ? Math.round(sh * 0.31)
-          : neckY;
+          : charId === 'speakerman'
+            ? Math.round(sh * 0.325)
+            : neckY;
   const armBottomY =
     charId === 'titan'
       ? Math.min(sh, neckY + Math.round(sh * 0.50))
@@ -899,7 +1117,9 @@ function getHeroMetrics(charId: CharacterId, loaded: LoadedSprite, radius: numbe
         ? Math.min(sh, waistY + 9)
         : charId === 'tvman'
           ? sh
-          : Math.min(sh, neckY + Math.round(sh * 0.52));
+          : charId === 'speakerman'
+            ? Math.round(sh * 0.825)
+            : Math.min(sh, neckY + Math.round(sh * 0.52));
   const armH = Math.max(2, armBottomY - armTopY);
   const shoulderY = oy + (neckY + sh * 0.05) * scale + idleBreathe * 0.4 + sitDrop;
   const coreX =
@@ -907,7 +1127,9 @@ function getHeroMetrics(charId: CharacterId, loaded: LoadedSprite, radius: numbe
       ? ox + ((torsoLeftX + torsoRightX) * 0.5 + 1) * scale
       : charId === 'tvman'
         ? ox + sw * 0.508 * scale
-        : 0;
+        : charId === 'speakerman'
+          ? ox + sw * 0.504 * scale
+          : 0;
   const titanCoreSrcY = neckY + (waistY - neckY) * 0.326;
   const breatheScale = 1 + Math.sin(time * 3.1) * 0.025;
   const coreY =
@@ -915,10 +1137,16 @@ function getHeroMetrics(charId: CharacterId, loaded: LoadedSprite, radius: numbe
       ? oy + waistY * scale + sitDrop + (-(waistY - neckY + 3) * scale + 2 + (titanCoreSrcY - neckY) * scale) * breatheScale
       : charId === 'tvman'
         ? oy + sh * 0.408 * scale + sitDrop
-        : oy + (neckY + (waistY - neckY) * 0.33) * scale + sitDrop;
+        : charId === 'speakerman'
+          ? oy + sh * 0.40 * scale + sitDrop
+          : oy + (neckY + (waistY - neckY) * 0.33) * scale + sitDrop;
 
   const backBlasterLocalX =
-    charId === 'brute' ? -torsoLeftX * 0.72 * scale : -torsoLeftX * 0.48 * scale;
+    charId === 'brute'
+      ? -torsoLeftX * 0.72 * scale
+      : charId === 'speakerman'
+        ? (sw * 0.165 - torsoLeftX) * scale
+        : -torsoLeftX * 0.48 * scale;
   const frontBlasterLocalX =
     charId === 'brute'
       ? torsoLeftX * 0.72 * scale
@@ -926,7 +1154,9 @@ function getHeroMetrics(charId: CharacterId, loaded: LoadedSprite, radius: numbe
         ? torsoLeftX * 0.48 * scale
         : charId === 'pcman'
           ? torsoLeftX * 0.55 * scale
-          : (sw * 0.905 - torsoRightX) * scale;
+          : charId === 'speakerman'
+            ? (sw * 0.826 - torsoRightX) * scale
+            : (sw * 0.905 - torsoRightX) * scale;
   const blasterLocalY =
     charId === 'brute'
       ? armH * 0.9 * scale
@@ -936,7 +1166,9 @@ function getHeroMetrics(charId: CharacterId, loaded: LoadedSprite, radius: numbe
           ? armH * 0.82 * scale
           : charId === 'executioner'
             ? (sh * 0.62 - (neckY + sh * 0.05)) * scale
-            : (sh * 0.735 - (neckY + sh * 0.05)) * scale;
+            : charId === 'speakerman'
+              ? (sh * 0.70 - (neckY + sh * 0.05)) * scale
+              : (sh * 0.735 - (neckY + sh * 0.05)) * scale;
 
   // Titan shoulder cannons sit right on top of his left & right shoulders
   const leftCannonX = ox + torsoLeftX * 0.44 * scale;
@@ -1005,6 +1237,10 @@ export function getHeroCoreWorldPos(
     tvmanCoreLaserActive: opts.tvmanCoreLaserActive ?? false,
     tvmanSpinActive: opts.tvmanSpinActive ?? false,
     tvmanClawAbsorb: opts.tvmanClawAbsorb ?? 0,
+    speakerCoreLaserActive: opts.speakerCoreLaserActive ?? false,
+    speakerJetpackActive: opts.speakerJetpackActive ?? false,
+    speakerSpinActive: opts.speakerSpinActive ?? false,
+    speakerSoundBlastProgress: opts.speakerSoundBlastProgress ?? 0,
   });
   const loaded = charId === 'titan' ? getTitanSprite(opts.titanBattleMode) : getLoadedSprite(charId);
   const metrics = loaded ? getHeroMetrics(charId, loaded, radius, opts.time, pose.lobbySit) : null;
@@ -1050,6 +1286,10 @@ export function getHeroHandWorldPositions(
     tvmanCoreLaserActive: opts.tvmanCoreLaserActive ?? false,
     tvmanSpinActive: opts.tvmanSpinActive ?? false,
     tvmanClawAbsorb: opts.tvmanClawAbsorb ?? 0,
+    speakerCoreLaserActive: opts.speakerCoreLaserActive ?? false,
+    speakerJetpackActive: opts.speakerJetpackActive ?? false,
+    speakerSpinActive: opts.speakerSpinActive ?? false,
+    speakerSoundBlastProgress: opts.speakerSoundBlastProgress ?? 0,
   });
   const loaded = charId === 'titan' ? getTitanSprite(opts.titanBattleMode) : getLoadedSprite(charId);
   if (!loaded) {
@@ -1369,6 +1609,11 @@ function drawArticulatedHero(
     tvmanCoreLaserActive?: boolean;
     tvmanSpinActive?: boolean;
     tvmanClawAbsorb?: number;
+    speakerCoreLaserActive?: boolean;
+    speakerJetpackActive?: boolean;
+    speakerSpinActive?: boolean;
+    speakerSoundBlastProgress?: number;
+    speakerKnifeMissing?: boolean;
   }
 ) {
   const {
@@ -1408,6 +1653,11 @@ function drawArticulatedHero(
     tvmanCoreLaserActive = false,
     tvmanSpinActive = false,
     tvmanClawAbsorb = 0,
+    speakerCoreLaserActive = false,
+    speakerJetpackActive = false,
+    speakerSpinActive = false,
+    speakerSoundBlastProgress = 0,
+    speakerKnifeMissing = false,
   } = opts;
 
   const imgCanvas = hitFlash > 0 ? loaded.flashCanvas : loaded.canvas;
@@ -1442,6 +1692,10 @@ function drawArticulatedHero(
     tvmanCoreLaserActive,
     tvmanSpinActive,
     tvmanClawAbsorb,
+    speakerCoreLaserActive,
+    speakerJetpackActive,
+    speakerSpinActive,
+    speakerSoundBlastProgress,
   });
   const m = getHeroMetrics(charId, loaded, radius, time, pose.lobbySit);
   const {
@@ -1475,6 +1729,8 @@ function drawArticulatedHero(
     lobbyScratch,
     lobbyFlex,
     lobbyType,
+    lobbyTvEmote,
+    lobbySpeakerGroove,
     swingWave,
     castWave,
     backArmAngle,
@@ -1485,23 +1741,47 @@ function drawArticulatedHero(
 
   ctx.imageSmoothingEnabled = false;
 
-  // Jetpack thruster flame plumes behind Titan during Rush flight
-  if (charId === 'titan' && titanRushActive) {
+  // Jetpack thruster flame plumes behind Titan during Rush flight & Speaker Man during Jetpack/Spin/Lobby hover
+  if (
+    (charId === 'titan' && titanRushActive) ||
+    (charId === 'speakerman' && (speakerJetpackActive || speakerSpinActive || lobbySpeakerGroove > 0.15))
+  ) {
     const flameFlicker = 0.85 + Math.sin(time * 38) * 0.2;
-    for (const jy of [shoulderY + radius * 0.05, shoulderY + radius * 0.3]) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = '#38bdf8';
-      ctx.globalAlpha = alphaOverride * 0.55;
-      ctx.beginPath();
-      ctx.ellipse(-radius * (0.75 + flameFlicker * 0.25), jy, radius * 0.55 * flameFlicker, radius * 0.14, -0.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#e0f2fe';
-      ctx.globalAlpha = alphaOverride * 0.9;
-      ctx.beginPath();
-      ctx.ellipse(-radius * 0.56, jy, radius * 0.26 * flameFlicker, radius * 0.07, -0.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+    const isRedFlame = charId === 'speakerman';
+    const isLobbyHover = charId === 'speakerman' && !speakerJetpackActive && !speakerSpinActive;
+    const flameScale = isLobbyHover ? lobbySpeakerGroove : 1;
+    if (isLobbyHover) {
+      for (const jx of [-radius * 0.28, radius * 0.28]) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = '#ef4444';
+        ctx.globalAlpha = alphaOverride * 0.56 * flameScale;
+        ctx.beginPath();
+        ctx.ellipse(jx, shoulderY + radius * 0.62, radius * 0.13, radius * 0.46 * flameFlicker * flameScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fecaca';
+        ctx.globalAlpha = alphaOverride * 0.88 * flameScale;
+        ctx.beginPath();
+        ctx.ellipse(jx, shoulderY + radius * 0.46, radius * 0.065, radius * 0.22 * flameFlicker * flameScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else {
+      for (const jy of [shoulderY + radius * 0.05, shoulderY + radius * 0.3]) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = isRedFlame ? '#ef4444' : '#38bdf8';
+        ctx.globalAlpha = alphaOverride * 0.58;
+        ctx.beginPath();
+        ctx.ellipse(-radius * (0.75 + flameFlicker * 0.25), jy, radius * 0.58 * flameFlicker, radius * 0.15, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isRedFlame ? '#fecaca' : '#e0f2fe';
+        ctx.globalAlpha = alphaOverride * 0.92;
+        ctx.beginPath();
+        ctx.ellipse(-radius * 0.56, jy, radius * 0.28 * flameFlicker, radius * 0.075, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
   }
 
@@ -1615,7 +1895,7 @@ function drawArticulatedHero(
 
   // Upgrade Titan TV Man Rear Purple Shoulder Claws (rendered behind torso/arms; always purple — laser heal goes to Core)
   if (charId === 'tvman') {
-    const clawBounce = idleBreathe * 0.45;
+    const clawBounce = Math.sin(time * 2.2) * 2.4 - 5.5 * lobbyTvEmote;
     const clawSrcY = 4; // skip top-left JPEG border speck while preserving full claws
     const leftClawW = Math.max(2, Math.max(0, torsoLeftX - 3)); // 0..42 (stops strictly before left ear TV)
     const rightClawX = Math.min(sw - 2, torsoRightX + 3); // 83..124 (starts strictly after right ear TV)
@@ -1634,9 +1914,59 @@ function drawArticulatedHero(
       (sw - rightClawX) * scale,
       clawH * scale
     );
-    const clawGlowAlpha = 0.38 + Math.sin(time * 5) * 0.1;
-    drawFastGlow(ctx, ox + sw * 0.16 * scale, oy + sh * 0.16 * scale, radius * 0.28, '#a855f7', alphaOverride * clawGlowAlpha);
-    drawFastGlow(ctx, ox + sw * 0.84 * scale, oy + sh * 0.16 * scale, radius * 0.28, '#a855f7', alphaOverride * clawGlowAlpha);
+    const clawGlowAlpha = 0.38 + Math.sin(time * 5) * 0.1 + lobbyTvEmote * 0.48;
+    drawFastGlow(ctx, ox + sw * 0.16 * scale, oy + sh * 0.16 * scale, radius * (0.28 + lobbyTvEmote * 0.14), '#a855f7', alphaOverride * clawGlowAlpha);
+    drawFastGlow(ctx, ox + sw * 0.84 * scale, oy + sh * 0.16 * scale, radius * (0.28 + lobbyTvEmote * 0.14), '#a855f7', alphaOverride * clawGlowAlpha);
+    ctx.restore();
+  }
+
+  // Upgrade Titan Speaker Man Rear Shoulder Speakers (rendered independently from arms so arms can cross/swing cleanly!)
+  if (charId === 'speakerman') {
+    const blasting = speakerSoundBlastProgress >= 0.19;
+    const idleBass = !isMoving ? Math.pow(Math.max(0, Math.sin(time * 5.2)), 4) : 0;
+    const grooveBass = lobbySpeakerGroove > 0.2 ? Math.abs(Math.sin(time * 12)) * lobbySpeakerGroove : 0;
+    const bass = blasting ? Math.abs(Math.sin(time * 32)) : Math.max(idleBass * 0.45, grooveBass);
+    const spkShakeX = blasting ? Math.sin(time * 48) * 2.2 : grooveBass * Math.sin(time * 28) * 1.3;
+    const spkShakeY = blasting ? Math.cos(time * 42) * 1.8 : -bass * 2.2;
+    const leftSpkEnd = Math.round(sw * 0.305);
+    const rightSpkStart = Math.round(sw * 0.695);
+    const spkTopY = Math.round(sh * 0.03);
+    const spkBotY = Math.round(sh * 0.34);
+    const spkH = Math.max(2, spkBotY - spkTopY);
+
+    ctx.save();
+    ctx.translate(spkShakeX, sitDrop + idleBreathe * 0.35 + spkShakeY);
+    ctx.drawImage(imgCanvas, 0, spkTopY, leftSpkEnd, spkH, ox, oy + spkTopY * scale, leftSpkEnd * scale, spkH * scale);
+    ctx.drawImage(
+      imgCanvas,
+      rightSpkStart,
+      spkTopY,
+      sw - rightSpkStart,
+      spkH,
+      ox + rightSpkStart * scale,
+      oy + spkTopY * scale,
+      (sw - rightSpkStart) * scale,
+      spkH * scale
+    );
+    const spkGlow = blasting ? 0.72 + bass * 0.28 : 0.28 + bass * 0.55;
+    drawFastGlow(ctx, ox + sw * 0.16 * scale, oy + sh * 0.19 * scale, radius * (blasting ? 0.44 : 0.26 + bass * 0.14), '#ef4444', alphaOverride * spkGlow);
+    drawFastGlow(ctx, ox + sw * 0.84 * scale, oy + sh * 0.19 * scale, radius * (blasting ? 0.44 : 0.26 + bass * 0.14), '#ef4444', alphaOverride * spkGlow);
+
+    // Subtle pulsing sonic wave arcs from shoulder speakers during Speaker Man lobby bass groove
+    if (lobbySpeakerGroove > 0.25) {
+      const waveProg = (time * 2.4) % 1;
+      ctx.save();
+      ctx.strokeStyle = `rgba(239, 68, 68, ${(1 - waveProg) * 0.75 * lobbySpeakerGroove})`;
+      ctx.lineWidth = 2.2;
+      const wRad = radius * (0.22 + waveProg * 0.42);
+      ctx.beginPath();
+      ctx.arc(ox + sw * 0.12 * scale, oy + sh * 0.15 * scale, wRad, Math.PI * 0.65, Math.PI * 1.35);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(ox + sw * 0.88 * scale, oy + sh * 0.15 * scale, wRad, -Math.PI * 0.35, Math.PI * 0.35);
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -1757,10 +2087,10 @@ function drawArticulatedHero(
     ctx.restore();
   }
 
-  // 3. Back Arm (for TV Man: draw shoulder TV separately, and draw swinging sword-arm over torso when slashing/slamming/spinning!)
+  // 3. Back Arm (for TV Man: draw shoulder TV separately, and draw swinging sword-arm over torso when slashing/slamming/spinning/inspecting!)
   const tvmanBackArmInFront =
     charId === 'tvman' &&
-    (tvmanSpinActive || ((attackKind === 'tv_sword_slash' || attackKind === 'tv_sword_slam') && attackSwing > 0));
+    (tvmanSpinActive || lobbyTvEmote > 0.22 || ((attackKind === 'tv_sword_slash' || attackKind === 'tv_sword_slam') && attackSwing > 0));
 
   const drawTvmanBackArmAndSword = () => {
     const shTvSrcX = Math.round(sw * 0.145); // x=18 (full outer frame of left shoulder TV)
@@ -1776,9 +2106,11 @@ function drawArticulatedHero(
       const lScrY = (sh * 0.3361 - (neckY + sh * 0.05)) * scale;
       const lScrW = sw * 0.0403 * scale;
       const lScrH = sh * 0.1345 * scale;
-      if (tvmanScreenActive || attackKind === 'tv_screen_mode') {
+      const tvLit = tvmanScreenActive || attackKind === 'tv_screen_mode' || lobbyTvEmote > 0.25;
+      if (tvLit) {
+        const litAlpha = tvmanScreenActive ? 0.92 : lobbyTvEmote > 0.25 ? 0.88 * lobbyTvEmote : 0.72 * castAnim;
         ctx.fillStyle = tvColorHex;
-        ctx.globalAlpha = alphaOverride * (tvmanScreenActive ? 0.92 : 0.72 * castAnim);
+        ctx.globalAlpha = alphaOverride * litAlpha;
         ctx.fillRect(lScrX, lScrY, lScrW, lScrH);
         ctx.globalAlpha = alphaOverride;
         drawFastGlow(
@@ -1787,7 +2119,7 @@ function drawArticulatedHero(
           lScrY + lScrH / 2,
           radius * 0.38,
           tvColorHex,
-          alphaOverride * (tvmanScreenActive ? 0.85 : 0.45)
+          alphaOverride * (tvmanScreenActive ? 0.85 : Math.max(0.45, 0.72 * lobbyTvEmote))
         );
       } else {
         ctx.fillStyle = tvColorHex;
@@ -1876,7 +2208,9 @@ function drawArticulatedHero(
       const swordGlow =
         tvmanSpinActive || ((attackKind === 'tv_sword_slash' || attackKind === 'tv_sword_slam') && attackSwing > 0)
           ? 0.92
-          : 0.32 + Math.sin(time * 5) * 0.08;
+          : lobbyTvEmote > 0.25
+            ? 0.35 + lobbyTvEmote * 0.58
+            : 0.34 + Math.sin(time * 4.5) * 0.1;
       const tipX = (sw * 0.175 - torsoLeftX) * scale;
       const tipY = (sh * 0.88 - (neckY + sh * 0.05)) * scale;
       drawFastGlow(ctx, tipX, tipY, radius * (swordGlow > 0.5 ? 0.56 : 0.32), '#c084fc', alphaOverride * swordGlow);
@@ -1892,13 +2226,15 @@ function drawArticulatedHero(
       drawTvmanBackArmAndSword();
     }
   } else {
-    const backArmSrcX = 0;
+    const backArmSrcX = charId === 'speakerman' ? Math.round(sw * 0.11) : 0;
     const backArmSrcW =
       charId === 'pcman'
         ? torsoLeftX - 3
         : charId === 'titan'
           ? torsoLeftX
-          : torsoLeftX + 2;
+          : charId === 'speakerman'
+            ? Math.max(2, torsoLeftX - backArmSrcX)
+            : torsoLeftX + 2;
     const backArmH =
       charId === 'pcman'
         ? Math.min(armH, waistY - armTopY + 8)
@@ -1915,13 +2251,22 @@ function drawArticulatedHero(
       armTopY,
       backArmSrcW,
       backArmH,
-      -torsoLeftX * scale,
+      (backArmSrcX - torsoLeftX) * scale,
       armDestY,
       backArmSrcW * scale,
       backArmH * scale
     );
-    if (charId !== 'titan' && charId !== 'pcman' && attackKind === 'lasers' && castAnim > 0.15) {
+    if (charId !== 'titan' && charId !== 'pcman' && charId !== 'speakerman' && attackKind === 'lasers' && castAnim > 0.15) {
       drawStarFlare(ctx, backBlasterLocalX, blasterLocalY, radius * 0.48 * Math.max(0.65, castAnim), accent, alphaOverride);
+    }
+    if (charId === 'speakerman' && (speakerSpinActive || (attackKind === 'speaker_blasters' && castAnim > 0.1) || lobbySpeakerGroove > 0.35)) {
+      const mAlpha = speakerSpinActive
+        ? 0.9
+        : lobbySpeakerGroove > 0.35
+          ? (0.45 + Math.abs(Math.sin(time * 12)) * 0.45) * lobbySpeakerGroove
+          : Math.max(0.55, castAnim);
+      drawFastGlow(ctx, backBlasterLocalX, blasterLocalY, radius * 0.48, '#ef4444', alphaOverride * mAlpha);
+      drawStarFlare(ctx, backBlasterLocalX, blasterLocalY, radius * 0.38 * mAlpha, '#fecaca', alphaOverride);
     }
     ctx.restore();
   }
@@ -1979,9 +2324,9 @@ function drawArticulatedHero(
     const wScrY = -torsoH * scale + 2 + (sh * 0.5714 - neckY) * scale;
     const wScrW = sw * 0.129 * scale;
     const wScrH = sh * 0.042 * scale;
-    if (tvmanScreenActive || attackKind === 'tv_screen_mode') {
+    if (tvmanScreenActive || attackKind === 'tv_screen_mode' || lobbyTvEmote > 0.25) {
       ctx.fillStyle = tvColorHex;
-      ctx.globalAlpha = alphaOverride * (tvmanScreenActive ? 0.92 : 0.72 * castAnim);
+      ctx.globalAlpha = alphaOverride * (tvmanScreenActive ? 0.92 : lobbyTvEmote > 0.25 ? 0.88 * lobbyTvEmote : 0.72 * castAnim);
       ctx.fillRect(wScrX, wScrY, wScrW, wScrH);
       ctx.globalAlpha = alphaOverride;
       drawFastGlow(
@@ -1990,7 +2335,7 @@ function drawArticulatedHero(
         wScrY + wScrH / 2,
         radius * 0.36,
         tvColorHex,
-        alphaOverride * (tvmanScreenActive ? 0.85 : 0.45)
+        alphaOverride * (tvmanScreenActive ? 0.85 : Math.max(0.45, 0.72 * lobbyTvEmote))
       );
     } else {
       ctx.fillStyle = tvColorHex;
@@ -2004,8 +2349,9 @@ function drawArticulatedHero(
   // Chest Core Reactor Glow (Normal Mode glowing reactor; armored plate in Battle Mode glows subtler cyan edge)
   const pcmanCoreFiring = charId === 'pcman' && (coreLaserActive || (attackKind === 'lasers' && castAnim > 0.15));
   const tvmanCoreAbsorbing = charId === 'tvman' && tvmanClawAbsorb > 0;
+  const speakerCoreFiring = charId === 'speakerman' && speakerCoreLaserActive;
   const titanArmored = charId === 'titan' && titanBattleMode;
-  const coreGlow = isFlaming || pcmanCoreFiring || tvmanCoreAbsorbing || (charId === 'tvman' && tvmanCoreLaserActive)
+  const coreGlow = isFlaming || pcmanCoreFiring || tvmanCoreAbsorbing || speakerCoreFiring || (charId === 'tvman' && tvmanCoreLaserActive)
     ? 1.55 + Math.sin(time * 28) * 0.22
     : titanModeSwitchProgress > 0
       ? 1.35 + Math.sin(titanModeSwitchProgress * Math.PI) * 0.5
@@ -2024,7 +2370,7 @@ function drawArticulatedHero(
       coreY,
       radius * (titanArmored ? 0.36 : 0.52) * coreGlow,
       coreColor,
-      alphaOverride * (isFlaming || pcmanCoreFiring || tvmanCoreAbsorbing || lobbyFlex > 0.3 ? 0.94 : titanArmored ? 0.42 : 0.7)
+      alphaOverride * (isFlaming || pcmanCoreFiring || speakerCoreFiring || tvmanCoreAbsorbing || lobbyFlex > 0.3 ? 0.94 : titanArmored ? 0.42 : 0.7)
     );
   } else if (execSoundBlastAnim > 0 || execScytheLaserActive) {
     const pulse = execScytheLaserActive ? 0.8 + Math.sin(time * 24) * 0.2 : Math.sin(execSoundBlastAnim * Math.PI);
@@ -2033,6 +2379,9 @@ function drawArticulatedHero(
   }
   if (pcmanCoreFiring) {
     drawStarFlare(ctx, coreX, coreY, radius * 0.62, '#67e8f9', alphaOverride * 0.95);
+  }
+  if (speakerCoreFiring) {
+    drawStarFlare(ctx, coreX, coreY, radius * 0.66, '#fecaca', alphaOverride * 0.98);
   }
   if (tvmanCoreAbsorbing) {
     drawStarFlare(ctx, coreX, coreY, radius * 0.62, '#bbf7d0', alphaOverride * 0.95);
@@ -2045,37 +2394,53 @@ function drawArticulatedHero(
   const headTilt =
     hitFlash > 0
       ? -0.18
-      : charId === 'pcman' && stompProgress > 0 && stompProgress < 0.30
-        ? 0.14
-        : charId === 'executioner' && attackKind === 'scythe_slash' && attackSwing > 0
-          ? ((1 - attackSwing) < 0.28 ? -0.18 * ((1 - attackSwing) / 0.28) : 0.22 * attackSwing)
-          : attackSwing > 0
-            ? 0.1 * swingWave
-            : lobbyScratch > 0
-              ? -0.18 * lobbyScratch + Math.sin(time * 18) * 0.04 * lobbyScratch
-              : lobbySit > 0
-                ? Math.sin(time * 6) * 0.08 * lobbySit
-                : isMoving
-                  ? Math.sin(walkPhase * 2) * (charId === 'executioner' ? 0.08 : 0.05) - (charId === 'executioner' ? 0.04 : 0)
-                  : Math.sin(time * 2.2) * 0.03;
+      : charId === 'speakerman' && speakerSoundBlastProgress > 0
+        ? speakerSoundBlastProgress < 0.19
+          ? 0.12
+          : -0.22 * Math.sin(Math.min(1, (speakerSoundBlastProgress - 0.19) / 0.81) * Math.PI)
+        : charId === 'pcman' && stompProgress > 0 && stompProgress < 0.30
+          ? 0.14
+          : charId === 'executioner' && attackKind === 'scythe_slash' && attackSwing > 0
+            ? ((1 - attackSwing) < 0.28 ? -0.18 * ((1 - attackSwing) / 0.28) : 0.22 * attackSwing)
+            : attackSwing > 0
+              ? 0.1 * swingWave
+              : lobbyScratch > 0
+                ? -0.18 * lobbyScratch + Math.sin(time * 18) * 0.04 * lobbyScratch
+                : lobbySit > 0
+                  ? Math.sin(time * 6) * 0.08 * lobbySit
+                  : lobbyTvEmote > 0
+                    ? -0.14 * lobbyTvEmote
+                    : lobbySpeakerGroove > 0
+                      ? Math.sin(time * 10.4) * 0.095 * lobbySpeakerGroove
+                      : isMoving
+                        ? Math.sin(walkPhase * 2) * (charId === 'executioner' ? 0.08 : 0.05) - (charId === 'executioner' ? 0.04 : 0)
+                        : charId === 'speakerman'
+                          ? Math.sin(time * 5.2) * 0.065
+                          : charId === 'tvman'
+                            ? Math.sin(time * 1.4) * 0.045
+                            : Math.sin(time * 2.2) * 0.03;
   const headSrcX =
     charId === 'titan'
       ? Math.max(0, torsoLeftX - 3)
       : charId === 'tvman'
         ? Math.max(0, torsoLeftX - 3)
-        : charId === 'pcman'
-          ? Math.round(sw * 0.18)
-          : 0;
+        : charId === 'speakerman'
+          ? Math.round(sw * 0.27)
+          : charId === 'pcman'
+            ? Math.round(sw * 0.18)
+            : 0;
   const headSrcEnd =
     charId === 'titan'
       ? Math.min(sw, torsoRightX + 5)
       : charId === 'tvman'
         ? Math.min(sw, torsoRightX + 3)
-        : charId === 'pcman'
-          ? Math.round(sw * 0.82)
-          : sw;
+        : charId === 'speakerman'
+          ? Math.round(sw * 0.73)
+          : charId === 'pcman'
+            ? Math.round(sw * 0.82)
+            : sw;
   const headSrcW = Math.max(2, headSrcEnd - headSrcX);
-  const headSrcH = charId === 'titan' || charId === 'executioner' || charId === 'tvman' ? neckY : neckY + 2;
+  const headSrcH = charId === 'titan' || charId === 'executioner' || charId === 'tvman' || charId === 'speakerman' ? neckY : neckY + 2;
   ctx.save();
   ctx.translate(0, headBobY);
   ctx.rotate(headTilt);
@@ -2100,14 +2465,14 @@ function drawArticulatedHero(
     const earW = sw * 0.0403 * scale;
     const earL = ox + sw * 0.3629 * scale;
     const earR = ox + sw * 0.6048 * scale;
-    if (tvmanScreenActive || attackKind === 'tv_screen_mode') {
+    if (tvmanScreenActive || attackKind === 'tv_screen_mode' || lobbyTvEmote > 0.25) {
       ctx.fillStyle = tvColorHex;
-      ctx.globalAlpha = alphaOverride * (tvmanScreenActive ? 0.94 : 0.75 * castAnim);
+      ctx.globalAlpha = alphaOverride * (tvmanScreenActive ? 0.94 : lobbyTvEmote > 0.25 ? 0.9 * lobbyTvEmote : 0.75 * castAnim);
       ctx.fillRect(earL, earY, earW, earH);
       ctx.fillRect(earR, earY, earW, earH);
       ctx.globalAlpha = alphaOverride;
-      drawFastGlow(ctx, earL + earW / 2, earY + earH / 2, radius * 0.34, tvColorHex, alphaOverride * (tvmanScreenActive ? 0.85 : 0.45));
-      drawFastGlow(ctx, earR + earW / 2, earY + earH / 2, radius * 0.34, tvColorHex, alphaOverride * (tvmanScreenActive ? 0.85 : 0.45));
+      drawFastGlow(ctx, earL + earW / 2, earY + earH / 2, radius * 0.34, tvColorHex, alphaOverride * (tvmanScreenActive ? 0.85 : Math.max(0.45, 0.75 * lobbyTvEmote)));
+      drawFastGlow(ctx, earR + earW / 2, earY + earH / 2, radius * 0.34, tvColorHex, alphaOverride * (tvmanScreenActive ? 0.85 : Math.max(0.45, 0.75 * lobbyTvEmote)));
     } else {
       ctx.fillStyle = tvColorHex;
       ctx.globalAlpha = alphaOverride * 0.34;
@@ -2196,16 +2561,19 @@ function drawArticulatedHero(
     ctx.restore();
   }
 
-  // 6. Front Arm + Held Hammer in Battle Mode
+  // 6. Front Arm + Held Hammer / Knife
   const frontArmSrcX =
     charId === 'pcman'
       ? torsoRightX + 2
-      : charId === 'titan'
+      : charId === 'titan' || charId === 'speakerman'
         ? torsoRightX + 1
         : charId === 'tvman'
           ? torsoRightX
           : torsoRightX - 2;
-  const frontArmSrcW = sw - frontArmSrcX;
+  const frontArmSrcW =
+    charId === 'speakerman'
+      ? Math.max(2, Math.round(sw * 0.895) - frontArmSrcX)
+      : sw - frontArmSrcX;
   const frontArmH =
     charId === 'pcman'
       ? Math.min(armH, waistY - armTopY + 2)
@@ -2213,7 +2581,13 @@ function drawArticulatedHero(
         ? Math.min(armH, Math.round(sh * 0.672) - armTopY)
         : armH;
   const frontArmDestX =
-    charId === 'pcman' ? 2 * scale : charId === 'titan' ? 1 * scale : charId === 'tvman' ? 0 : -2 * scale;
+    charId === 'pcman'
+      ? 2 * scale
+      : charId === 'titan' || charId === 'speakerman'
+        ? 1 * scale
+        : charId === 'tvman'
+          ? 0
+          : -2 * scale;
   const armDestYShared = (armTopY - (neckY + sh * 0.05)) * scale;
   ctx.save();
   ctx.translate(ox + torsoRightX * scale + frontArmThrust, shoulderY);
@@ -2237,18 +2611,38 @@ function drawArticulatedHero(
     const rScrY = (sh * 0.3361 - (neckY + sh * 0.05)) * scale;
     const rScrW = sw * 0.0403 * scale;
     const rScrH = sh * 0.1345 * scale;
-    if (tvmanScreenActive || attackKind === 'tv_screen_mode') {
+    if (tvmanScreenActive || attackKind === 'tv_screen_mode' || lobbyTvEmote > 0.25) {
       ctx.fillStyle = tvColorHex;
-      ctx.globalAlpha = alphaOverride * (tvmanScreenActive ? 0.92 : 0.72 * castAnim);
+      ctx.globalAlpha = alphaOverride * (tvmanScreenActive ? 0.92 : lobbyTvEmote > 0.25 ? 0.88 * lobbyTvEmote : 0.72 * castAnim);
       ctx.fillRect(rScrX, rScrY, rScrW, rScrH);
       ctx.globalAlpha = alphaOverride;
-      drawFastGlow(ctx, rScrX + rScrW / 2, rScrY + rScrH / 2, radius * 0.38, tvColorHex, alphaOverride * (tvmanScreenActive ? 0.85 : 0.45));
+      drawFastGlow(ctx, rScrX + rScrW / 2, rScrY + rScrH / 2, radius * 0.38, tvColorHex, alphaOverride * (tvmanScreenActive ? 0.85 : Math.max(0.45, 0.72 * lobbyTvEmote)));
     } else {
       ctx.fillStyle = tvColorHex;
       ctx.globalAlpha = alphaOverride * 0.32;
       ctx.fillRect(rScrX, rScrY, rScrW, rScrH);
       ctx.globalAlpha = alphaOverride;
     }
+  }
+
+  // Speaker Man Blaster Muzzle Flash & Held / Twirling Knife
+  if (charId === 'speakerman' && (speakerSpinActive || (attackKind === 'speaker_blasters' && castAnim > 0.1))) {
+    const mAlpha = speakerSpinActive ? 0.9 : Math.max(0.55, castAnim);
+    drawFastGlow(ctx, frontBlasterLocalX, blasterLocalY, radius * 0.5, '#ef4444', alphaOverride * mAlpha);
+    drawStarFlare(ctx, frontBlasterLocalX, blasterLocalY, radius * 0.42 * mAlpha, '#fecaca', alphaOverride);
+  }
+  if (charId === 'speakerman' && attackKind === 'speaker_knife' && attackSwing > 0 && !speakerKnifeMissing) {
+    const prog = 1 - attackSwing;
+    const kRot = prog < 0.25 ? -0.85 : 0.45 + ((prog - 0.25) / 0.75) * 0.55;
+    ctx.save();
+    ctx.translate(frontBlasterLocalX * 0.88, blasterLocalY * 0.92);
+    drawSpeakerKnifeAsset(ctx, radius * 1.15, kRot, 0.92, time);
+    ctx.restore();
+  } else if (charId === 'speakerman' && lobbySpeakerGroove > 0.28 && !speakerKnifeMissing) {
+    ctx.save();
+    ctx.translate(frontBlasterLocalX * 0.9, blasterLocalY * 0.96);
+    drawSpeakerKnifeAsset(ctx, radius * 1.05, time * 11, 0.78 * lobbySpeakerGroove, time);
+    ctx.restore();
   }
 
   // Titan Arm Cannon Shot muzzle flash right on barrel tip!
@@ -2289,10 +2683,10 @@ function drawArticulatedHero(
   // Hand / Gauntlet Attack Flare
   if (attackSwing > 0.15 && !(charId === 'executioner' && attackKind === 'scythe_slash')) {
     drawFastGlow(ctx, frontBlasterLocalX, blasterLocalY, radius * (charId === 'pcman' ? 0.56 : 0.48) * attackSwing, accent, alphaOverride * 0.92);
-    if ((charId === 'pcman' || charId === 'titan' || charId === 'executioner' || charId === 'tvman') && (attackKind === 'punch' || attackKind === 'hammer_swing')) {
+    if ((charId === 'pcman' || charId === 'titan' || charId === 'executioner' || charId === 'tvman' || charId === 'speakerman') && (attackKind === 'punch' || attackKind === 'hammer_swing' || attackKind === 'speaker_knife')) {
       drawStarFlare(ctx, frontBlasterLocalX, blasterLocalY, radius * 0.45 * attackSwing, '#ffffff', alphaOverride * 0.85);
     }
-  } else if (charId !== 'titan' && charId !== 'pcman' && charId !== 'executioner' && charId !== 'tvman' && castAnim > 0.15) {
+  } else if (charId !== 'titan' && charId !== 'pcman' && charId !== 'executioner' && charId !== 'tvman' && charId !== 'speakerman' && castAnim > 0.15) {
     drawStarFlare(ctx, frontBlasterLocalX, blasterLocalY, radius * 0.5 * Math.max(0.65, castAnim), accent, alphaOverride);
   }
   ctx.restore();
@@ -2446,6 +2840,11 @@ export function drawHeroSprite(
     tvmanCoreLaserActive = false,
     tvmanSpinActive = false,
     tvmanClawAbsorb = 0,
+    speakerCoreLaserActive = false,
+    speakerJetpackActive = false,
+    speakerSpinActive = false,
+    speakerSoundBlastProgress = 0,
+    speakerKnifeMissing = false,
   } = opts;
 
   const pose = computeHeroPose(charId, {
@@ -2479,6 +2878,10 @@ export function drawHeroSprite(
     tvmanCoreLaserActive,
     tvmanSpinActive,
     tvmanClawAbsorb,
+    speakerCoreLaserActive,
+    speakerJetpackActive,
+    speakerSpinActive,
+    speakerSoundBlastProgress,
   });
   const facingLeft = pose.facingLeft;
   const stepBounce = pose.stepBounce;
@@ -2490,7 +2893,7 @@ export function drawHeroSprite(
         ? '#3b82f6'
         : charId === 'pcman'
           ? '#00f5d4'
-          : charId === 'executioner'
+          : charId === 'executioner' || charId === 'speakerman'
             ? '#ef4444'
             : charId === 'tvman'
               ? '#a855f7'
@@ -2592,14 +2995,14 @@ export function drawHeroSprite(
     ctx.restore();
   }
 
-  if (isDashing || titanRushActive || (charId === 'pcman' && rtxActive && isMoving) || (charId === 'executioner' && execAstroSpeedActive && isMoving)) {
+  if (isDashing || titanRushActive || (charId === 'speakerman' && (speakerJetpackActive || speakerSpinActive)) || (charId === 'pcman' && rtxActive && isMoving) || (charId === 'executioner' && execAstroSpeedActive && isMoving)) {
     ctx.save();
     if (facingLeft) ctx.scale(-1, 1);
     ctx.fillStyle = charId === 'pcman' && rtxActive ? '#10b981' : accent;
-    ctx.globalAlpha = alphaOverride * (titanRushActive ? 0.55 : 0.45);
+    ctx.globalAlpha = alphaOverride * (titanRushActive || speakerJetpackActive || speakerSpinActive ? 0.55 : 0.45);
     for (let i = 0; i < 3; i++) {
       ctx.beginPath();
-      ctx.ellipse(-radius * (0.7 + i * 0.45), (i - 1) * 10 - (titanRushActive ? 6 : 0), radius * 0.5, 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(-radius * (0.7 + i * 0.45), (i - 1) * 10 - (titanRushActive || speakerJetpackActive || speakerSpinActive ? 8 : 0), radius * 0.5, 6, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -2697,10 +3100,47 @@ export function drawHeroSprite(
     ctx.restore();
   }
 
+  // Speaker Man Spin 360° crimson barrage vortex rings & Sound Blast radiating sonic rings
+  if (charId === 'speakerman' && speakerSpinActive && alphaOverride > 0.6) {
+    const spinAng = time * 21;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let ring = 0; ring < 2; ring++) {
+      const rRing = radius * (1.75 + ring * 0.4);
+      const aStart = spinAng + ring * 2.1;
+      ctx.strokeStyle = ring === 0 ? '#ef4444' : '#fecaca';
+      ctx.globalAlpha = alphaOverride * (ring === 0 ? 0.72 : 0.9);
+      ctx.lineWidth = ring === 0 ? 11 : 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, -stepBounce * 0.5, rRing, aStart, aStart + Math.PI * 1.35);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  if (charId === 'speakerman' && speakerSoundBlastProgress >= 0.19 && alphaOverride > 0.6) {
+    const u = (speakerSoundBlastProgress - 0.19) / 0.81;
+    const pulse = 0.75 + Math.abs(Math.sin(time * 22)) * 0.25;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = `rgba(239, 68, 68, ${0.85 * (1 - u * 0.4) * pulse})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, -radius * 0.15, radius * (1.4 + ((time * 2.5) % 1) * 1.8), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(254, 202, 202, ${0.65 * (1 - u * 0.4) * pulse})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, -radius * 0.15, radius * (2.2 + ((time * 2.5 + 0.5) % 1) * 1.8), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   ctx.translate(0, -stepBounce);
-  if ((charId === 'titan' && titanHammerSpin) || (charId === 'tvman' && tvmanSpinActive)) {
-    // 360-degree continuous horizontal spin illusion while spinning with weapon
-    const spinFlip = Math.cos(time * (charId === 'tvman' ? 19 : 17));
+  if ((charId === 'titan' && titanHammerSpin) || (charId === 'tvman' && tvmanSpinActive) || (charId === 'speakerman' && speakerSpinActive)) {
+    // 360-degree continuous horizontal spin illusion while spinning
+    const spinFlip = Math.cos(time * (charId === 'speakerman' ? 22 : charId === 'tvman' ? 19 : 17));
     ctx.scale(Math.abs(spinFlip) < 0.22 ? (spinFlip >= 0 ? 0.22 : -0.22) : spinFlip, 1);
   } else if (facingLeft) {
     ctx.scale(-1, 1);
@@ -2746,6 +3186,11 @@ export function drawHeroSprite(
       tvmanCoreLaserActive,
       tvmanSpinActive,
       tvmanClawAbsorb,
+      speakerCoreLaserActive,
+      speakerJetpackActive,
+      speakerSpinActive,
+      speakerSoundBlastProgress,
+      speakerKnifeMissing,
     });
   } else {
     ctx.fillStyle = hitFlash > 0 ? '#ffffff' : '#94a3b8';
@@ -4467,65 +4912,57 @@ export function drawLobbyDiorama(
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
-  // Titan Cameraman is ~2.05x larger than Brute (within 1.5x-2.5x)
-  const titanR = Math.max(22, Math.min(h * 0.275, w * 0.235));
-  const bruteR = titanR / 2.05;
-  const taperR = bruteR * 0.85;
-
-  const groundY = h * 0.88;
-  const titanX = w * 0.35;
+  // All three Titans share the exact same height (same radius & ground baseline)
+  const titanR = Math.max(18, Math.min(h * 0.275, w * 0.138));
+  const groundY = h * 0.87;
   const titanY = groundY - titanR * 1.22;
-  const bruteX = Math.min(w - bruteR * 1.15, titanX + titanR * 1.32);
-  const bruteY = groundY - bruteR * 1.22;
+  const centerX = w * 0.5;
+  const spacing = Math.min(w * 0.305, titanR * 2.25);
+  const camX = centerX - spacing;
+  const spkX = centerX;
+  const tvX = centerX + spacing;
 
-  // Subtle holographic stage spotlight on the arena floor
-  const floorGrad = ctx.createRadialGradient(w * 0.48, groundY, 8, w * 0.48, groundY, w * 0.46);
-  floorGrad.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
-  floorGrad.addColorStop(0.6, 'rgba(20, 241, 217, 0.08)');
-  floorGrad.addColorStop(1, 'rgba(2, 6, 23, 0)');
+  // Holographic Titan Trio stage spotlight on the arena floor
+  const stageW = Math.min(w * 0.48, spacing + titanR * 1.55);
+  const stageH = Math.max(12, h * 0.062);
+  const floorGrad = ctx.createLinearGradient(centerX - stageW, groundY, centerX + stageW, groundY);
+  floorGrad.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+  floorGrad.addColorStop(0.5, 'rgba(239, 68, 68, 0.24)');
+  floorGrad.addColorStop(1, 'rgba(168, 85, 247, 0.22)');
   ctx.fillStyle = floorGrad;
   ctx.beginPath();
-  ctx.ellipse(w * 0.48, groundY + 4, w * 0.46, Math.max(14, h * 0.065), 0, 0, Math.PI * 2);
+  ctx.ellipse(centerX, groundY + 4, stageW, stageH, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+  const ringGrad = ctx.createLinearGradient(centerX - stageW, groundY, centerX + stageW, groundY);
+  ringGrad.addColorStop(0, 'rgba(56, 189, 248, 0.36)');
+  ringGrad.addColorStop(0.5, 'rgba(239, 68, 68, 0.36)');
+  ringGrad.addColorStop(1, 'rgba(168, 85, 247, 0.36)');
+  ctx.strokeStyle = ringGrad;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.ellipse(w * 0.48, groundY + 4, w * 0.42, Math.max(12, h * 0.052), 0, 0, Math.PI * 2);
+  ctx.ellipse(centerX, groundY + 4, stageW * 0.94, stageH * 0.82, 0, 0, Math.PI * 2);
   ctx.stroke();
 
-  // 1. Upgrade Titan Cameraman (2.05x larger, heroic steady stance)
-  drawHeroSprite(ctx, 'titan', titanX, titanY, titanR, {
-    angle: 0,
-    time,
-    lobbyAnim: false,
-    articulatedKnees,
-  });
-
-  // 2. Videotaper sitting right on Titan Cameraman's right shoulder
-  const titanLoaded = getLoadedSprite('titan');
-  let sitX = titanX + titanR * 0.55;
-  let sitY = titanY - titanR * 0.72 - taperR * 0.78;
-  if (titanLoaded) {
-    const m = getHeroMetrics('titan', titanLoaded, titanR, time, 0);
-    // Center of Titan's right shoulder pad / cannon top
-    const shoulderPadLocalX = m.ox + (m.torsoRightX + m.torsoLeftX * 0.36) * m.scale;
-    const shoulderPadTopLocalY = m.oy + (m.neckY - m.sh * 0.03) * m.scale + m.idleBreathe * 0.35;
-    sitX = titanX + shoulderPadLocalX;
-    sitY = titanY + shoulderPadTopLocalY - taperR * 0.78;
-  }
-
-  drawHeroSprite(ctx, 'videotaper', sitX, sitY, taperR, {
+  // 1. Upgrade Titan Cameraman (left)
+  drawHeroSprite(ctx, 'titan', camX, titanY, titanR, {
     angle: 0,
     time,
     lobbyAnim: true,
-    forceSit: true,
-    hideShadow: true,
     articulatedKnees,
   });
 
-  // 3. Brute standing right beside Upgrade Titan Cameraman
-  drawHeroSprite(ctx, 'brute', bruteX, bruteY, bruteR, {
+  // 2. Upgrade Titan TV Man (right)
+  drawHeroSprite(ctx, 'tvman', tvX, titanY, titanR, {
+    angle: 0,
+    time,
+    lobbyAnim: true,
+    tvmanScreenMode: 'red',
+    articulatedKnees,
+  });
+
+  // 3. Upgrade Titan Speaker Man (center, equal height)
+  drawHeroSprite(ctx, 'speakerman', spkX, titanY, titanR, {
     angle: 0,
     time,
     lobbyAnim: true,

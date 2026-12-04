@@ -3,6 +3,7 @@ import { HudSnapshot } from '../types/game';
 
 interface TopHudProps {
   hud: HudSnapshot;
+  coins?: number;
   muted: boolean;
   forceLandscape: boolean;
   onOpenMenu: () => void;
@@ -13,6 +14,7 @@ interface TopHudProps {
 
 export const TopHud: React.FC<TopHudProps> = ({
   hud,
+  coins,
   muted,
   forceLandscape,
   onOpenMenu,
@@ -153,6 +155,18 @@ export const TopHud: React.FC<TopHudProps> = ({
           >
             ⚙<span className={isCompact ? 'hidden' : 'hidden md:inline ml-0.5'}>ОПЦИИ</span>
           </button>
+        )}
+
+        {typeof coins === 'number' && (
+          <div
+            className={`flex items-center gap-1 bg-amber-950/80 border border-amber-400 text-amber-300 font-mono-num font-bold px-1.5 py-0.5 clip-chamfer-sm shadow-[1px_1px_0px_#020617] ${
+              isCompact ? 'text-[8.5px]' : 'text-[8.5px] md:text-xs'
+            }`}
+            title="Ваши монеты"
+          >
+            <span className="text-[11px] leading-none">🪙</span>
+            <span>{coins}</span>
+          </div>
         )}
       </div>
 

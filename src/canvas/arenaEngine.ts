@@ -21,6 +21,7 @@ import {
   drawHammerProjectile,
   drawHeroSprite,
   drawScytheProjectile,
+  drawSpeakerKnifeEmbedded,
   drawTvmanTeleportPortalAndArm,
   getAstroUfoEmitterWorldPositions,
   getDetainerClawWorldPositions,
@@ -79,6 +80,8 @@ interface ActiveBeam {
   hitting: boolean;
   uncatchableByDetainer?: boolean;
   slowAmount?: number;
+  infinite?: boolean;
+  tag?: string;
 }
 
 interface TelegraphLine {
@@ -283,6 +286,68 @@ export class ArenaEngine {
   private pTvmanPortalDealt = false;
   private pTvmanClawAbsorbTimer = 0;
 
+  // Upgrade Titan Speaker Man state
+  private pSpeakerCoreLaserActive = false;
+  private pSpeakerCoreLaserSfxTimer = 0;
+  private pSpeakerJetpackTimer = 0;
+  private pSpeakerSpinTimer = 0;
+  private pSpeakerSpinTick = 0;
+  private pSpeakerSpinVolleyAngle = 0;
+  private pSpeakerSoundBlastTimer = 0;
+  private pSpeakerSoundBlastTriggered = false;
+  private pSpeakerSoundBlastTick = 0;
+  private pSpeakerSoundBlastEnemySlowMain = 0;
+  private pSpeakerSoundBlastEnemySlowAlly = 0;
+  private pSpeakerKnifeTargetKey: 'main' | 'ally' | null = null;
+  private pSpeakerKnifeTimer = 0;
+  private pSpeakerKnifeTick = 0;
+  private pPvpSlowTimer = 0;
+  private pPvpSlowMult = 1;
+
+  // PvP Online Multiplayer state
+  public isPvpMode = false;
+  public pvpOpponentCharId: CharacterId = 'videotaper';
+  public pvpOpponentName = 'Соперник';
+  public isPvpHost = false;
+  private pvpSyncTimer = 0;
+  private oppSwing = 0;
+  private oppAttackKind: AttackAnimKind = 'none';
+  private oppCastAnim = 0;
+  private oppWalkPhase = 0;
+  private oppTitanBattleMode = false;
+  private oppTvmanScreenMode?: 'red' | 'orange' | 'white';
+  private oppTvmanSwordLost = false;
+  private oppTitanHammerSpinTimer = 0;
+  private oppTitanHammerThrown = false;
+  private onPvpSyncState?: (state: any) => void;
+  private onPvpEvent?: (event: any) => void;
+  private oppTargetX = ARENA_W / 2 + 220;
+  private oppTargetY = ARENA_H / 2;
+  private oppTargetAngle = Math.PI;
+  private oppShield = 0;
+  private oppMaxShield = 0;
+  private oppIsMoving = false;
+  private oppIsDashing = false;
+  private oppIsFlaming = false;
+  private oppSoundScreenActive = false;
+  private oppRtxActive = false;
+  private oppScaleMultiplier = 1;
+  private oppStompProgress = 0;
+  private oppCoreLaserActive = false;
+  private oppTitanRushActive = false;
+  private oppExecScytheThrown = false;
+  private oppExecScytheBroken = false;
+  private oppExecAstroSpeedActive = false;
+  private oppTvmanScreenActive = false;
+  private oppTvmanCoreLaserActive = false;
+  private oppTvmanSpinActive = false;
+  private oppSpeakerCoreLaserActive = false;
+  private oppSpeakerJetpackActive = false;
+  private oppSpeakerSpinActive = false;
+  private oppSpeakerSoundBlastProgress = 0;
+  private oppSpeakerKnifeMissing = false;
+  private oppLastDealtHitTime = 0;
+
   // Boss state
   private ex = ARENA_W / 2 + 220;
   private ey = ARENA_H / 2;
@@ -465,6 +530,9 @@ export class ArenaEngine {
 
   public startBattle(charId: CharacterId, enemyId: EnemyId) {
     this.stop();
+    this.isPvpMode = false;
+    this.onPvpSyncState = undefined;
+    this.onPvpEvent = undefined;
     this.charId = charId;
     this.enemyId = enemyId;
 
@@ -561,6 +629,23 @@ export class ArenaEngine {
     this.pTvmanPortalAngle = 0;
     this.pTvmanPortalDealt = false;
     this.pTvmanClawAbsorbTimer = 0;
+
+    this.pSpeakerCoreLaserActive = false;
+    this.pSpeakerCoreLaserSfxTimer = 0;
+    this.pSpeakerJetpackTimer = 0;
+    this.pSpeakerSpinTimer = 0;
+    this.pSpeakerSpinTick = 0;
+    this.pSpeakerSpinVolleyAngle = 0;
+    this.pSpeakerSoundBlastTimer = 0;
+    this.pSpeakerSoundBlastTriggered = false;
+    this.pSpeakerSoundBlastTick = 0;
+    this.pSpeakerSoundBlastEnemySlowMain = 0;
+    this.pSpeakerSoundBlastEnemySlowAlly = 0;
+    this.pSpeakerKnifeTargetKey = null;
+    this.pSpeakerKnifeTimer = 0;
+    this.pSpeakerKnifeTick = 0;
+    this.pPvpSlowTimer = 0;
+    this.pPvpSlowMult = 1;
 
     this.ex = ARENA_W / 2 + 220;
     this.ey = ARENA_H / 2;
@@ -662,6 +747,310 @@ export class ArenaEngine {
     this.loop(this.lastTimestamp);
   }
 
+  public startPvpBattle(opts: {
+    myCharId: CharacterId;
+    opponentCharId: CharacterId;
+    opponentName: string;
+    isHost: boolean;
+    onSyncState: (state: any) => void;
+    onEvent: (event: any) => void;
+  }) {
+    this.startBattle(opts.myCharId, 'gman4');
+    this.isPvpMode = true;
+    this.pvpOpponentCharId = opts.opponentCharId;
+    this.pvpOpponentName = opts.opponentName;
+    this.isPvpHost = opts.isHost;
+    this.onPvpSyncState = opts.onSyncState;
+    this.onPvpEvent = opts.onEvent;
+    this.pvpSyncTimer = 0;
+    this.oppLastDealtHitTime = 0;
+
+    const oppHero = CHARACTERS[opts.opponentCharId];
+    this.px = opts.isHost ? ARENA_W / 2 - 280 : ARENA_W / 2 + 280;
+    this.py = ARENA_H / 2;
+    this.pAngle = opts.isHost ? 0 : Math.PI;
+
+    this.ex = opts.isHost ? ARENA_W / 2 + 280 : ARENA_W / 2 - 280;
+    this.ey = ARENA_H / 2;
+    this.oppTargetX = this.ex;
+    this.oppTargetY = this.ey;
+    this.eAngle = opts.isHost ? Math.PI : 0;
+    this.oppTargetAngle = this.eAngle;
+
+    this.eHp = oppHero.maxHp;
+    this.eMaxHp = oppHero.maxHp;
+    this.oppShield = oppHero.maxShield;
+    this.oppMaxShield = oppHero.maxShield;
+    this.eRadius = oppHero.radius;
+    this.oppSwing = 0;
+    this.oppAttackKind = 'none';
+    this.oppCastAnim = 0;
+    this.oppWalkPhase = 0;
+    this.oppIsMoving = false;
+    this.oppIsDashing = false;
+    this.oppIsFlaming = false;
+    this.oppSoundScreenActive = false;
+    this.oppRtxActive = false;
+    this.oppScaleMultiplier = 1;
+    this.oppStompProgress = 0;
+    this.oppCoreLaserActive = false;
+    this.oppTitanBattleMode = false;
+    this.oppTitanRushActive = false;
+    this.oppTitanHammerSpinTimer = 0;
+    this.oppTitanHammerThrown = false;
+    this.oppExecScytheThrown = false;
+    this.oppExecScytheBroken = false;
+    this.oppExecAstroSpeedActive = false;
+    this.oppTvmanScreenMode = opts.opponentCharId === 'tvman' ? 'red' : undefined;
+    this.oppTvmanSwordLost = false;
+    this.oppTvmanScreenActive = false;
+    this.oppTvmanCoreLaserActive = false;
+    this.oppTvmanSpinActive = false;
+    this.oppSpeakerCoreLaserActive = false;
+    this.oppSpeakerJetpackActive = false;
+    this.oppSpeakerSpinActive = false;
+    this.oppSpeakerSoundBlastProgress = 0;
+    this.oppSpeakerKnifeMissing = false;
+
+    this.camX = (this.px + this.ex) / 2;
+    this.camY = (this.py + this.ey) / 2;
+    this.emitHud();
+  }
+
+  public applyRemoteSync(state: any) {
+    if (!this.isPvpMode || !state) return;
+    if (typeof state.x === 'number') this.oppTargetX = state.x;
+    if (typeof state.y === 'number') this.oppTargetY = state.y;
+    if (typeof state.angle === 'number') this.oppTargetAngle = state.angle;
+    if (typeof state.hp === 'number') {
+      const recentlyHitLocally = performance.now() - this.oppLastDealtHitTime < 350;
+      if (!recentlyHitLocally || state.hp < this.eHp) {
+        this.eHp = Math.max(0, state.hp);
+      }
+      if (state.hp <= 0 && this.running) {
+        this.finishBattle('VICTORY');
+        return;
+      }
+    }
+    if (typeof state.maxHp === 'number') this.eMaxHp = state.maxHp;
+    if (typeof state.shield === 'number') this.oppShield = state.shield;
+    if (typeof state.maxShield === 'number') this.oppMaxShield = state.maxShield;
+    if (typeof state.swing === 'number') this.oppSwing = state.swing;
+    if (typeof state.attackKind === 'string') this.oppAttackKind = state.attackKind as AttackAnimKind;
+    if (typeof state.castAnim === 'number') this.oppCastAnim = state.castAnim;
+    if (typeof state.walkPhase === 'number') this.oppWalkPhase = state.walkPhase;
+    if (typeof state.isMoving === 'boolean') this.oppIsMoving = state.isMoving;
+    if (typeof state.isDashing === 'boolean') this.oppIsDashing = state.isDashing;
+    if (typeof state.isFlaming === 'boolean') this.oppIsFlaming = state.isFlaming;
+    if (typeof state.soundScreenActive === 'boolean') this.oppSoundScreenActive = state.soundScreenActive;
+    if (typeof state.rtxActive === 'boolean') this.oppRtxActive = state.rtxActive;
+    if (typeof state.scaleMultiplier === 'number') this.oppScaleMultiplier = state.scaleMultiplier;
+    if (typeof state.stompProgress === 'number') this.oppStompProgress = state.stompProgress;
+    if (typeof state.coreLaserActive === 'boolean') this.oppCoreLaserActive = state.coreLaserActive;
+    if (typeof state.titanBattleMode === 'boolean') this.oppTitanBattleMode = state.titanBattleMode;
+    if (typeof state.titanRushActive === 'boolean') this.oppTitanRushActive = state.titanRushActive;
+    if (typeof state.titanHammerSpin === 'boolean') this.oppTitanHammerSpinTimer = state.titanHammerSpin ? 0.2 : 0;
+    if (typeof state.titanHammerThrown === 'boolean') this.oppTitanHammerThrown = state.titanHammerThrown;
+    if (typeof state.execScytheThrown === 'boolean') this.oppExecScytheThrown = state.execScytheThrown;
+    if (typeof state.execScytheBroken === 'boolean') this.oppExecScytheBroken = state.execScytheBroken;
+    if (typeof state.execAstroSpeedActive === 'boolean') this.oppExecAstroSpeedActive = state.execAstroSpeedActive;
+    if (typeof state.tvmanScreenMode === 'string') this.oppTvmanScreenMode = state.tvmanScreenMode;
+    if (typeof state.tvmanSwordLost === 'boolean') this.oppTvmanSwordLost = state.tvmanSwordLost;
+    if (typeof state.tvmanScreenActive === 'boolean') this.oppTvmanScreenActive = state.tvmanScreenActive;
+    if (typeof state.tvmanCoreLaserActive === 'boolean') this.oppTvmanCoreLaserActive = state.tvmanCoreLaserActive;
+    if (typeof state.tvmanSpinActive === 'boolean') this.oppTvmanSpinActive = state.tvmanSpinActive;
+    if (typeof state.speakerCoreLaserActive === 'boolean') this.oppSpeakerCoreLaserActive = state.speakerCoreLaserActive;
+    if (typeof state.speakerJetpackActive === 'boolean') this.oppSpeakerJetpackActive = state.speakerJetpackActive;
+    if (typeof state.speakerSpinActive === 'boolean') this.oppSpeakerSpinActive = state.speakerSpinActive;
+    if (typeof state.speakerSoundBlastProgress === 'number') this.oppSpeakerSoundBlastProgress = state.speakerSoundBlastProgress;
+    if (typeof state.speakerKnifeMissing === 'boolean') this.oppSpeakerKnifeMissing = state.speakerKnifeMissing;
+  }
+
+  public applyRemoteEvent(event: any) {
+    if (!this.isPvpMode || !this.running || !event) return;
+    switch (event.kind) {
+      case 'hit': {
+        const amount = Number(event.amount || 0);
+        if (amount <= 0) break;
+        if (event.isLaser && this.charId === 'tvman') {
+          const healAmt = Math.max(1, Math.round(amount * 0.85));
+          this.healTvmanFromLaser(healAmt);
+        } else {
+          this.damagePlayer(amount, Number(event.kbx || 0), Number(event.kby || 0), event.srcX, event.srcY);
+        }
+        break;
+      }
+      case 'defeated': {
+        this.eHp = 0;
+        if (this.running) {
+          this.finishBattle('VICTORY');
+        }
+        break;
+      }
+      case 'forfeit': {
+        this.eHp = 0;
+        this.spawnFloatingText(this.ex, this.ey - 55, 'СОПЕРНИК ПОКИНУЛ БОЙ', '#fbbf24', true);
+        if (this.running) {
+          this.finishBattle('VICTORY');
+        }
+        break;
+      }
+      case 'visual_slash': {
+        this.sfx.punch();
+        this.slashes.push({
+          x: Number(event.x ?? this.ex),
+          y: Number(event.y ?? this.ey),
+          angle: Number(event.angle ?? this.eAngle),
+          radius: Number(event.radius ?? 90),
+          color: String(event.color ?? '#f43f5e'),
+          isSmash: Boolean(event.isSmash),
+          life: Number(event.life ?? 0.2),
+          maxLife: Number(event.life ?? 0.2),
+          style: event.style || 'default',
+        });
+        this.shockwaves.push({
+          x: Number(event.x ?? this.ex),
+          y: Number(event.y ?? this.ey),
+          radius: 20,
+          maxRadius: Number(event.shockRadius ?? 110),
+          color: String(event.color ?? '#f43f5e'),
+          life: 0.22,
+          maxLife: 0.22,
+        });
+        break;
+      }
+      case 'visual_projectile': {
+        this.sfx.orb();
+        this.projectiles.push({
+          fromPlayer: false,
+          x: Number(event.x ?? this.ex),
+          y: Number(event.y ?? this.ey),
+          vx: Number(event.vx ?? 0),
+          vy: Number(event.vy ?? 0),
+          radius: Number(event.radius ?? 14),
+          damage: 0, // Damage comes from attacker's authoritative hit event
+          knockback: 0,
+          color: String(event.color ?? '#f43f5e'),
+          coreColor: String(event.coreColor ?? '#ffe4e6'),
+          life: Number(event.life ?? 2.0),
+          splashRadius: event.splashRadius,
+          kind: event.projKind || 'orb',
+          spinAngle: event.spinAngle,
+        });
+        break;
+      }
+      case 'visual_beam': {
+        this.sfx.laser(0.75);
+        const startX = Number(event.x1 ?? this.ex);
+        const startY = Number(event.y1 ?? this.ey);
+        const offsetX = startX - this.ex;
+        const offsetY = startY - this.ey;
+        const dur = Number(event.duration ?? 0.8);
+        this.beams.push({
+          fromPlayer: false,
+          emitterIndex: Number(event.emitterIndex ?? 0),
+          getOrigin: () => ({ x: this.ex + offsetX, y: this.ey + offsetY }),
+          angle: Number(event.angle ?? this.eAngle),
+          length: Number(event.length ?? 900),
+          width: Number(event.width ?? 14),
+          color: String(event.color ?? '#f43f5e'),
+          followOwnerAim: Boolean(event.followOwnerAim),
+          trackRate: 0,
+          remainingTime: dur,
+          maxTime: dur,
+          tickInterval: dur,
+          tickTimer: dur,
+          ticksRemaining: 0,
+          damagePerTick: 0,
+          knockbackPerTick: 0,
+          x1: startX,
+          y1: startY,
+          x2: startX + Math.cos(Number(event.angle ?? 0)) * Number(event.length ?? 900),
+          y2: startY + Math.sin(Number(event.angle ?? 0)) * Number(event.length ?? 900),
+          hitting: false,
+        });
+        break;
+      }
+      case 'visual_shockwave': {
+        if (event.sfx === 'utsmSoundWave') this.sfx.utsmSoundWave();
+        this.shockwaves.push({
+          x: Number(event.x ?? this.ex),
+          y: Number(event.y ?? this.ey),
+          radius: Number(event.radius ?? 24),
+          maxRadius: Number(event.maxRadius ?? 440),
+          color: String(event.color ?? '#ef4444'),
+          life: Number(event.life ?? 0.45),
+          maxLife: Number(event.life ?? 0.45),
+        });
+        break;
+      }
+      case 'pvp_slow': {
+        this.pPvpSlowTimer = Math.max(this.pPvpSlowTimer, Number(event.duration ?? 0.32));
+        this.pPvpSlowMult = Math.min(this.pPvpSlowMult, Number(event.factor ?? 0.25));
+        break;
+      }
+    }
+  }
+
+  private pushPlayerProjectile(p: Projectile) {
+    this.projectiles.push(p);
+    if (this.isPvpMode && p.fromPlayer) {
+      this.onPvpEvent?.({
+        kind: 'visual_projectile',
+        x: p.x,
+        y: p.y,
+        vx: p.vx,
+        vy: p.vy,
+        radius: p.radius,
+        color: p.color,
+        coreColor: p.coreColor,
+        life: p.life,
+        splashRadius: p.splashRadius,
+        projKind: p.kind,
+        spinAngle: p.spinAngle,
+      });
+    }
+  }
+
+  private getOpponentHeroSpriteOpts(): SpriteRenderOptions {
+    return {
+      angle: this.eAngle,
+      time: this.time,
+      walkPhase: this.oppWalkPhase,
+      isMoving: this.oppIsMoving,
+      hitFlash: this.eHitFlash,
+      shieldRatio: this.oppMaxShield > 0 ? this.oppShield / this.oppMaxShield : 0,
+      attackSwing: this.oppSwing,
+      attackKind: this.oppAttackKind,
+      castAnim: this.oppCastAnim,
+      isFlaming: this.oppIsFlaming,
+      isDashing: this.oppIsDashing,
+      articulatedKnees: this.articulatedKnees,
+      scaleMultiplier: this.oppScaleMultiplier,
+      soundScreenActive: this.oppSoundScreenActive,
+      rtxActive: this.oppRtxActive,
+      coreLaserActive: this.oppCoreLaserActive,
+      stompProgress: this.oppStompProgress,
+      titanBattleMode: this.pvpOpponentCharId === 'titan' && this.oppTitanBattleMode,
+      titanRushActive: this.pvpOpponentCharId === 'titan' && this.oppTitanRushActive,
+      titanHammerSpin: this.pvpOpponentCharId === 'titan' && this.oppTitanHammerSpinTimer > 0,
+      titanHammerThrown: this.pvpOpponentCharId === 'titan' && this.oppTitanHammerThrown,
+      execScytheThrown: this.pvpOpponentCharId === 'executioner' && this.oppExecScytheThrown,
+      execScytheBroken: this.pvpOpponentCharId === 'executioner' && this.oppExecScytheBroken,
+      execAstroSpeedActive: this.pvpOpponentCharId === 'executioner' && this.oppExecAstroSpeedActive,
+      tvmanSwordLost: this.pvpOpponentCharId === 'tvman' && this.oppTvmanSwordLost,
+      tvmanScreenMode: this.pvpOpponentCharId === 'tvman' ? (this.oppTvmanScreenMode || 'red') : 'red',
+      tvmanScreenActive: this.pvpOpponentCharId === 'tvman' && this.oppTvmanScreenActive,
+      tvmanCoreLaserActive: this.pvpOpponentCharId === 'tvman' && this.oppTvmanCoreLaserActive,
+      tvmanSpinActive: this.pvpOpponentCharId === 'tvman' && this.oppTvmanSpinActive,
+      speakerCoreLaserActive: this.pvpOpponentCharId === 'speakerman' && this.oppSpeakerCoreLaserActive,
+      speakerJetpackActive: this.pvpOpponentCharId === 'speakerman' && this.oppSpeakerJetpackActive,
+      speakerSpinActive: this.pvpOpponentCharId === 'speakerman' && this.oppSpeakerSpinActive,
+      speakerSoundBlastProgress: this.pvpOpponentCharId === 'speakerman' ? this.oppSpeakerSoundBlastProgress : 0,
+      speakerKnifeMissing: this.pvpOpponentCharId === 'speakerman' && this.oppSpeakerKnifeMissing,
+    };
+  }
+
   public stop() {
     this.running = false;
     if (this.rafId !== null) {
@@ -719,6 +1108,30 @@ export class ArenaEngine {
           : this.titanNormalCooldowns
         : this.cooldowns;
 
+    if (this.charId === 'speakerman') {
+      if (this.pSpeakerJetpackTimer > 0 && slot !== 2 && slot !== 4) {
+        this.spawnFloatingText(this.px, this.py - 56, 'ТОЛЬКО БЛАСТЕРЫ И ЯДРО!', '#fb923c');
+        return;
+      }
+      if (slot === 2 && this.pSpeakerCoreLaserActive) {
+        // Turn OFF infinite Core Laser immediately and start 5s cooldown
+        this.pSpeakerCoreLaserActive = false;
+        this.pSpeakerCoreLaserSfxTimer = 0;
+        for (let i = this.beams.length - 1; i >= 0; i--) {
+          if (this.beams[i].tag === 'speakerman_core') {
+            this.beams.splice(i, 1);
+          }
+        }
+        activeCooldowns[2] = activeSkills[2].cooldown;
+        this.cooldowns = [...activeCooldowns];
+        this.spawnFloatingText(this.px, this.py - 56, '🔴 ЛАЗЕР ЯДРА ВЫКЛ', '#f87171');
+        this.emitHud();
+        return;
+      }
+      if (slot === 3 && this.pSpeakerSoundBlastTimer > 0) return;
+      if (slot === 5 && this.pSpeakerSpinTimer > 0) return;
+    }
+
     if (slot < 0 || slot >= activeSkills.length) return;
     if (!Number.isFinite(activeCooldowns[slot]) || activeCooldowns[slot] > 0) return;
 
@@ -745,7 +1158,10 @@ export class ArenaEngine {
     }
 
     const skill = activeSkills[slot];
-    activeCooldowns[slot] = skill.cooldown;
+    // For Upgrade Titan Speaker Man Core Laser: cooldown starts when toggled OFF, not on activation
+    if (!(this.charId === 'speakerman' && slot === 2)) {
+      activeCooldowns[slot] = skill.cooldown;
+    }
     this.cooldowns = [...activeCooldowns];
 
     const nearest = this.getNearestLivingTarget();
@@ -811,7 +1227,7 @@ export class ArenaEngine {
           const a = aimAngle + spread;
           const isCenter = spread === 0;
           const origin = isCenter ? core : spread < 0 ? hands[0] : hands[1];
-          this.projectiles.push({
+          this.pushPlayerProjectile({
             fromPlayer: true,
             x: origin.x + Math.cos(a) * 10,
             y: origin.y + Math.sin(a) * 10,
@@ -865,7 +1281,7 @@ export class ArenaEngine {
         for (const [idx, spread] of ([-0.1, 0.1] as const).entries()) {
           const a = aimAngle + spread;
           const origin = hands[idx] ?? core;
-          this.projectiles.push({
+          this.pushPlayerProjectile({
             fromPlayer: true,
             x: origin.x + Math.cos(a) * 10,
             y: origin.y + Math.sin(a) * 10,
@@ -1040,7 +1456,7 @@ export class ArenaEngine {
           this.getPlayerSpriteOpts()
         );
         const origin = hands[0] ?? core;
-        this.projectiles.push({
+        this.pushPlayerProjectile({
           fromPlayer: true,
           x: origin.x + Math.cos(aimAngle) * 14,
           y: origin.y + Math.sin(aimAngle) * 14,
@@ -1239,7 +1655,7 @@ export class ArenaEngine {
           this.pAttackKind = 'orbs';
           this.pCastAnim = 1;
           this.sfx.orb();
-          this.projectiles.push({
+          this.pushPlayerProjectile({
             fromPlayer: true,
             x: core.x + Math.cos(aimAngle) * 16,
             y: core.y + Math.sin(aimAngle) * 16,
@@ -1275,6 +1691,171 @@ export class ArenaEngine {
         this.sfx.teleport();
         this.spawnBurst(pxPortal, pyPortal, '#c084fc', 14);
       }
+    } else if (this.charId === 'speakerman') {
+      if (slot === 0) {
+        // Удар - 35 урона [кд 1.4с]
+        this.sfx.punch();
+        this.pAttackKind = 'punch';
+        this.pSwing = 1;
+        this.spawnMeleeSlash(aimAngle, 152, '#ef4444', 35, 360, false);
+      } else if (slot === 1) {
+        // Втыкнуть нож - 125 урона + 15 дпс 5с [кд 14с]
+        this.sfx.hammerHit();
+        this.pAttackKind = 'speaker_knife';
+        this.pSwing = 1;
+        this.screenShake = Math.min(14, this.screenShake + 6);
+        this.slashes.push({
+          x: this.px + Math.cos(aimAngle) * 58,
+          y: this.py + Math.sin(aimAngle) * 58,
+          angle: aimAngle,
+          radius: 120,
+          color: '#dc2626',
+          isSmash: true,
+          life: 0.24,
+          maxLife: 0.24,
+        });
+        if (this.isPvpMode) {
+          this.onPvpEvent?.({
+            kind: 'visual_slash',
+            x: this.px + Math.cos(aimAngle) * 58,
+            y: this.py + Math.sin(aimAngle) * 58,
+            angle: aimAngle,
+            radius: 120,
+            color: '#dc2626',
+            isSmash: true,
+            life: 0.24,
+            shockRadius: 135,
+          });
+        }
+        let hitKnifeTarget: EnemyTarget | null = null;
+        let bestKnifeDist = Infinity;
+        for (const target of this.getLivingTargets()) {
+          const dx = target.x - this.px;
+          const dy = target.y - this.py;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= 185 + target.radius) {
+            const angleToEnemy = Math.atan2(dy, dx);
+            const diff = Math.abs(Math.atan2(Math.sin(angleToEnemy - aimAngle), Math.cos(angleToEnemy - aimAngle)));
+            if (diff <= 1.25 || dist < this.pRadius + target.radius + 32) {
+              this.damageTarget(target.key, 125, Math.cos(angleToEnemy) * 260, Math.sin(angleToEnemy) * 260, '#ef4444');
+              if (dist < bestKnifeDist) {
+                bestKnifeDist = dist;
+                hitKnifeTarget = target;
+              }
+            }
+          }
+        }
+        if (hitKnifeTarget && hitKnifeTarget.hp > 125) {
+          this.pSpeakerKnifeTargetKey = hitKnifeTarget.key;
+          this.pSpeakerKnifeTimer = 5.0;
+          this.pSpeakerKnifeTick = 0.2;
+          this.spawnBurst(hitKnifeTarget.x, hitKnifeTarget.y, '#dc2626', 18);
+          this.spawnFloatingText(hitKnifeTarget.x, hitKnifeTarget.y - hitKnifeTarget.radius - 26, '🔪 НОЖ ВОТКНУТ (15/с)!', '#ef4444', true);
+        }
+      } else if (slot === 2) {
+        // Лазер Ядра - 40 дпс бесконечно, -50% скорости, выкл в любой момент [кд 5с]
+        this.pSpeakerCoreLaserActive = true;
+        this.pSpeakerCoreLaserSfxTimer = 0.9;
+        this.pAttackKind = 'lasers';
+        this.pCastAnim = 1;
+        this.sfx.laser(1.0);
+        this.spawnSustainedBeam({
+          fromPlayer: true,
+          emitterIndex: 0,
+          getOrigin: () => this.getPlayerCorePos(),
+          angle: aimAngle,
+          length: 1350,
+          width: 28,
+          color: '#ef4444',
+          followOwnerAim: true,
+          trackRate: 0,
+          duration: 1.0,
+          ticks: 5,
+          damagePerTick: 8, // 8 dmg every 0.2s = 40 DPS
+          knockbackPerTick: 10,
+          infinite: true,
+          tag: 'speakerman_core',
+        });
+        this.spawnFloatingText(this.px, this.py - 60, '🔴 ЛАЗЕР ЯДРА (40/с)', '#ef4444', true);
+      } else if (slot === 3) {
+        // Звуковой взрыв - перекрестить руки на голове -> резко вниз + крик 10/0.2с × 2с, -75% скорость обоих [кд 8.5с]
+        this.pSpeakerSoundBlastTimer = 2.22;
+        this.pSpeakerSoundBlastTriggered = false;
+        this.pSpeakerSoundBlastTick = 0;
+        this.pAttackKind = 'speaker_sound_blast';
+        this.pCastAnim = 1;
+        this.spawnFloatingText(this.px, this.py - 62, '🔊 ЗАРЯД КРИКА...', '#fb7185');
+      } else if (slot === 4) {
+        // Бластеры - 4 орба (по 2 из каждой пушки) по 25 урона [кд 4с]
+        this.sfx.orb();
+        this.pAttackKind = 'speaker_blasters';
+        this.pCastAnim = 1;
+        const hands = getHeroHandWorldPositions(
+          this.charId,
+          this.px,
+          this.py,
+          this.pRadius,
+          this.getPlayerSpriteOpts()
+        );
+        for (const muzzle of hands) {
+          for (const [spread, lead] of [
+            [-0.045, 16],
+            [0.045, 2],
+          ] as const) {
+            const shotAng = aimAngle + spread;
+            this.pushPlayerProjectile({
+              fromPlayer: true,
+              x: muzzle.x + Math.cos(shotAng) * lead,
+              y: muzzle.y + Math.sin(shotAng) * lead,
+              vx: Math.cos(shotAng) * 780,
+              vy: Math.sin(shotAng) * 780,
+              radius: 14,
+              damage: 25,
+              knockback: 180,
+              color: '#ef4444',
+              coreColor: '#fecaca',
+              life: 2.1,
+              splashRadius: 55,
+              kind: 'orb',
+            });
+          }
+          this.spawnBurst(muzzle.x, muzzle.y, '#ef4444', 7);
+        }
+      } else if (slot === 5) {
+        // Спин - взлёт и раскручивание со стрельбой бластерами во все направления [кд 25с]
+        this.sfx.utsmJetpack();
+        this.pSpeakerSpinTimer = 2.8;
+        this.pSpeakerSpinTick = 0;
+        this.pSpeakerSpinVolleyAngle = aimAngle;
+        this.pAttackKind = 'speaker_spin';
+        this.pCastAnim = 1;
+        this.shockwaves.push({
+          x: this.px,
+          y: this.py,
+          radius: 22,
+          maxRadius: 190,
+          color: '#ef4444',
+          life: 0.35,
+          maxLife: 0.35,
+        });
+        this.spawnFloatingText(this.px, this.py - 64, '🌀 СПИН БАРРАЖ!', '#f43f5e', true);
+      } else if (slot === 6) {
+        // Джетпак - 4с на 70% быстрее, только Бластеры и Ядро [кд 7с]
+        this.sfx.dash();
+        this.pSpeakerJetpackTimer = 4.0;
+        this.pAttackKind = 'speaker_jetpack';
+        this.pCastAnim = 0.7;
+        this.shockwaves.push({
+          x: this.px,
+          y: this.py,
+          radius: 20,
+          maxRadius: 155,
+          color: '#fb923c',
+          life: 0.32,
+          maxLife: 0.32,
+        });
+        this.spawnFloatingText(this.px, this.py - 60, '🚀 ДЖЕТПАК +70% (4с)', '#fb923c', true);
+      }
     } else {
       // Upgrade Titan Camera Man (Normal Mode vs Battle Mode)
       if (!this.pTitanBattleMode) {
@@ -1297,7 +1878,7 @@ export class ArenaEngine {
             this.getPlayerSpriteOpts()
           );
           const barrel = hands[1] ?? core;
-          this.projectiles.push({
+          this.pushPlayerProjectile({
             fromPlayer: true,
             x: barrel.x + Math.cos(aimAngle) * 14,
             y: barrel.y + Math.sin(aimAngle) * 14,
@@ -1405,7 +1986,7 @@ export class ArenaEngine {
             this.getPlayerSpriteOpts()
           );
           const origin = hands[1] ?? core;
-          this.projectiles.push({
+          this.pushPlayerProjectile({
             fromPlayer: true,
             x: origin.x + Math.cos(aimAngle) * 16,
             y: origin.y + Math.sin(aimAngle) * 16,
@@ -1435,7 +2016,7 @@ export class ArenaEngine {
             this.getPlayerSpriteOpts()
           );
           for (const origin of shoulders) {
-            this.projectiles.push({
+            this.pushPlayerProjectile({
               fromPlayer: true,
               x: origin.x + Math.cos(aimAngle) * 14,
               y: origin.y + Math.sin(aimAngle) * 14,
@@ -1543,10 +2124,33 @@ export class ArenaEngine {
       tvmanCoreLaserActive: this.charId === 'tvman' && this.pTvmanCoreLaserTimer > 0,
       tvmanSpinActive: this.charId === 'tvman' && this.pTvmanSpinTimer > 0,
       tvmanClawAbsorb: this.charId === 'tvman' ? Math.min(1, this.pTvmanClawAbsorbTimer / 0.32) : 0,
+      speakerCoreLaserActive: this.charId === 'speakerman' && this.pSpeakerCoreLaserActive,
+      speakerJetpackActive: this.charId === 'speakerman' && this.pSpeakerJetpackTimer > 0,
+      speakerSpinActive: this.charId === 'speakerman' && this.pSpeakerSpinTimer > 0,
+      speakerSoundBlastProgress:
+        this.charId === 'speakerman' && this.pSpeakerSoundBlastTimer > 0
+          ? Math.max(0, Math.min(1, (2.22 - this.pSpeakerSoundBlastTimer) / 2.22))
+          : 0,
+      speakerKnifeMissing: this.charId === 'speakerman' && this.pSpeakerKnifeTimer > 0,
     };
   }
 
   private getLivingTargets(): EnemyTarget[] {
+    if (this.isPvpMode) {
+      if (this.eHp > 0) {
+        return [
+          {
+            key: 'main',
+            enemyId: 'gman4',
+            x: this.ex,
+            y: this.ey,
+            radius: this.eRadius,
+            hp: this.eHp,
+          },
+        ];
+      }
+      return [];
+    }
     const targets: EnemyTarget[] = [];
     if (this.eHp > 0 && !(this.enemyId === 'astroufo' && this.eAstroPhase === 'cutscene')) {
       targets.push({
@@ -1676,15 +2280,21 @@ export class ArenaEngine {
     isSmash: boolean,
     style: 'default' | 'scythe_crescent' = 'default'
   ) {
+    const slashX = this.px + Math.cos(angle) * (style === 'scythe_crescent' ? 52 : isSmash ? 44 : 36);
+    const slashY = this.py - this.pRadius * 0.12 + Math.sin(angle) * (style === 'scythe_crescent' ? 52 : isSmash ? 44 : 36);
+    const slashR = range * (style === 'scythe_crescent' ? 0.78 : 0.72);
+    const slashLife = style === 'scythe_crescent' ? 0.32 : isSmash ? 0.24 : 0.18;
+    const shockR = range * (style === 'scythe_crescent' ? 1.04 : isSmash ? 0.92 : 0.78);
+
     this.slashes.push({
-      x: this.px + Math.cos(angle) * (style === 'scythe_crescent' ? 52 : isSmash ? 44 : 36),
-      y: this.py - this.pRadius * 0.12 + Math.sin(angle) * (style === 'scythe_crescent' ? 52 : isSmash ? 44 : 36),
+      x: slashX,
+      y: slashY,
       angle,
-      radius: range * (style === 'scythe_crescent' ? 0.78 : 0.72),
+      radius: slashR,
       color,
       isSmash,
-      life: style === 'scythe_crescent' ? 0.32 : isSmash ? 0.24 : 0.18,
-      maxLife: style === 'scythe_crescent' ? 0.32 : isSmash ? 0.24 : 0.18,
+      life: slashLife,
+      maxLife: slashLife,
       style,
     });
 
@@ -1692,11 +2302,26 @@ export class ArenaEngine {
       x: this.px + Math.cos(angle) * 46,
       y: this.py + Math.sin(angle) * 46,
       radius: 22,
-      maxRadius: range * (style === 'scythe_crescent' ? 1.04 : isSmash ? 0.92 : 0.78),
+      maxRadius: shockR,
       color,
       life: style === 'scythe_crescent' ? 0.3 : isSmash ? 0.26 : 0.2,
       maxLife: style === 'scythe_crescent' ? 0.3 : isSmash ? 0.26 : 0.2,
     });
+
+    if (this.isPvpMode) {
+      this.onPvpEvent?.({
+        kind: 'visual_slash',
+        x: slashX,
+        y: slashY,
+        angle,
+        radius: slashR,
+        color,
+        isSmash,
+        life: slashLife,
+        shockRadius: shockR,
+        style,
+      });
+    }
 
     for (const target of this.getLivingTargets()) {
       const dx = target.x - this.px;
@@ -1810,6 +2435,8 @@ export class ArenaEngine {
     knockbackPerTick: number;
     uncatchableByDetainer?: boolean;
     slowAmount?: number;
+    infinite?: boolean;
+    tag?: string;
   }) {
     const beam: ActiveBeam = {
       fromPlayer: opts.fromPlayer,
@@ -1835,9 +2462,25 @@ export class ArenaEngine {
       hitting: false,
       uncatchableByDetainer: opts.uncatchableByDetainer,
       slowAmount: opts.slowAmount,
+      infinite: opts.infinite,
+      tag: opts.tag,
     };
     this.computeBeamEndpoints(beam);
     this.beams.push(beam);
+    if (this.isPvpMode && opts.fromPlayer && !opts.infinite) {
+      this.onPvpEvent?.({
+        kind: 'visual_beam',
+        x1: beam.x1,
+        y1: beam.y1,
+        angle: beam.angle,
+        length: beam.length,
+        width: beam.width,
+        color: beam.color,
+        duration: opts.duration,
+        emitterIndex: opts.emitterIndex,
+        followOwnerAim: opts.followOwnerAim,
+      });
+    }
   }
 
   private segmentCircleHitPoint(
@@ -1939,10 +2582,45 @@ export class ArenaEngine {
     amount: number,
     kbx: number,
     kby: number,
-    color: string
+    color: string,
+    isLaser = false
   ) {
     if (!this.running) return;
-    if (this.enemyId === 'astroufo' && this.eAstroPhase === 'cutscene') return;
+    if (!this.isPvpMode && this.enemyId === 'astroufo' && this.eAstroPhase === 'cutscene') return;
+
+    if (this.isPvpMode && targetKey === 'main') {
+      if (this.eHp <= 0) return;
+      this.oppLastDealtHitTime = performance.now();
+      this.eHp = Math.max(0, this.eHp - amount);
+      this.damageDealt += amount;
+      this.eHitFlash = 0.12;
+      this.screenShake = Math.min(12, this.screenShake + 4);
+      this.sfx.hit();
+
+      this.spawnFloatingText(
+        this.ex + (Math.random() - 0.5) * 32,
+        this.ey - this.eRadius - 12,
+        `-${Math.round(amount)}`,
+        color
+      );
+      this.spawnBurst(this.ex, this.ey, color, 10);
+
+      this.onPvpEvent?.({
+        kind: 'hit',
+        amount,
+        kbx,
+        kby,
+        color,
+        isLaser,
+        srcX: this.px,
+        srcY: this.py,
+      });
+
+      if (this.eHp <= 0) {
+        this.finishBattle('VICTORY');
+      }
+      return;
+    }
 
     if (targetKey === 'ally') {
       if (!this.allyActive || this.allyHp <= 0) return;
@@ -2111,6 +2789,10 @@ export class ArenaEngine {
       this.rafId = null;
     }
 
+    if (this.isPvpMode && outcome === 'DEFEAT') {
+      this.onPvpEvent?.({ kind: 'defeated' });
+    }
+
     this.sfx.explosion(0.36);
     if (outcome === 'VICTORY') {
       this.sfx.victory();
@@ -2125,7 +2807,9 @@ export class ArenaEngine {
     this.onBattleEnd({
       outcome,
       charId: this.charId,
-      enemyId: this.enemyId,
+      enemyId: this.isPvpMode ? undefined : this.enemyId,
+      pvpOpponentName: this.isPvpMode ? this.pvpOpponentName : undefined,
+      pvpOpponentCharId: this.isPvpMode ? this.pvpOpponentCharId : undefined,
       damageDealt: Math.round(this.damageDealt),
       elapsedSeconds: this.elapsedSeconds,
       remainingHp: Math.round(this.pHp),
@@ -2211,6 +2895,11 @@ export class ArenaEngine {
       }
     } else if (this.charId === 'tvman' && (this.pTvmanScreenTimer > 0 || this.pTvmanCoreLaserTimer > 0)) {
       this.pCastAnim = Math.max(this.pCastAnim, 0.55);
+    } else if (
+      this.charId === 'speakerman' &&
+      (this.pSpeakerCoreLaserActive || this.pSpeakerSoundBlastTimer > 0 || this.pSpeakerSpinTimer > 0)
+    ) {
+      this.pCastAnim = Math.max(this.pCastAnim, 0.55);
     } else if (this.pStompTimer > 0) {
       if (this.pSwing <= 0) this.pAttackKind = 'keyboard';
     } else if (this.pSwing <= 0 && this.pCastAnim <= 0) {
@@ -2236,6 +2925,8 @@ export class ArenaEngine {
     this.pExecSoundBlastAnim = Math.max(0, this.pExecSoundBlastAnim - dt * 2.6);
     this.pExecSlowMainTimer = Math.max(0, this.pExecSlowMainTimer - dt);
     this.pExecSlowAllyTimer = Math.max(0, this.pExecSlowAllyTimer - dt);
+    this.pSpeakerSoundBlastEnemySlowMain = Math.max(0, this.pSpeakerSoundBlastEnemySlowMain - dt);
+    this.pSpeakerSoundBlastEnemySlowAlly = Math.max(0, this.pSpeakerSoundBlastEnemySlowAlly - dt);
     this.pTvmanClawAbsorbTimer = Math.max(0, this.pTvmanClawAbsorbTimer - dt);
     this.pTvmanSlamCrackTimer = Math.max(0, this.pTvmanSlamCrackTimer - dt);
     this.pTvmanScreenFreezeMainTimer = Math.max(0, this.pTvmanScreenFreezeMainTimer - dt);
@@ -2308,6 +2999,61 @@ export class ArenaEngine {
     this.updateBoss(dt);
     this.updateEffects(dt);
 
+    if (this.isPvpMode) {
+      const oppLerp = 1 - Math.pow(0.00008, dt);
+      this.ex += (this.oppTargetX - this.ex) * oppLerp;
+      this.ey += (this.oppTargetY - this.ey) * oppLerp;
+      const angDiff = Math.atan2(
+        Math.sin(this.oppTargetAngle - this.eAngle),
+        Math.cos(this.oppTargetAngle - this.eAngle)
+      );
+      this.eAngle += angDiff * oppLerp;
+
+      this.pvpSyncTimer += dt;
+      if (this.pvpSyncTimer >= 0.04) {
+        this.pvpSyncTimer = 0;
+        const myOpts = this.getPlayerSpriteOpts();
+        this.onPvpSyncState?.({
+          x: Math.round(this.px),
+          y: Math.round(this.py),
+          angle: Number(this.pAngle.toFixed(3)),
+          hp: Math.round(this.pHp),
+          maxHp: this.pMaxHp,
+          shield: Math.round(this.pShield),
+          maxShield: this.pMaxShield,
+          swing: Number(this.pSwing.toFixed(2)),
+          attackKind: this.pAttackKind,
+          castAnim: Number(this.pCastAnim.toFixed(2)),
+          walkPhase: Number(this.pWalkPhase.toFixed(2)),
+          isMoving: myOpts.isMoving,
+          isDashing: myOpts.isDashing,
+          isFlaming: myOpts.isFlaming,
+          soundScreenActive: myOpts.soundScreenActive,
+          rtxActive: myOpts.rtxActive,
+          scaleMultiplier: myOpts.scaleMultiplier,
+          stompProgress: myOpts.stompProgress,
+          coreLaserActive: myOpts.coreLaserActive,
+          titanBattleMode: myOpts.titanBattleMode,
+          titanRushActive: myOpts.titanRushActive,
+          titanHammerSpin: myOpts.titanHammerSpin,
+          titanHammerThrown: myOpts.titanHammerThrown,
+          execScytheThrown: myOpts.execScytheThrown,
+          execScytheBroken: myOpts.execScytheBroken,
+          execAstroSpeedActive: myOpts.execAstroSpeedActive,
+          tvmanScreenMode: myOpts.tvmanScreenMode,
+          tvmanSwordLost: myOpts.tvmanSwordLost,
+          tvmanScreenActive: myOpts.tvmanScreenActive,
+          tvmanCoreLaserActive: myOpts.tvmanCoreLaserActive,
+          tvmanSpinActive: myOpts.tvmanSpinActive,
+          speakerCoreLaserActive: myOpts.speakerCoreLaserActive,
+          speakerJetpackActive: myOpts.speakerJetpackActive,
+          speakerSpinActive: myOpts.speakerSpinActive,
+          speakerSoundBlastProgress: myOpts.speakerSoundBlastProgress,
+          speakerKnifeMissing: myOpts.speakerKnifeMissing,
+        });
+      }
+    }
+
     if (inCutscene) {
       const focusX = this.allyActive ? (this.ex + this.allyEx) * 0.5 : this.ex;
       const focusY = this.allyActive ? (this.ey + this.allyEy) * 0.5 : this.ey;
@@ -2354,6 +3100,13 @@ export class ArenaEngine {
     }
 
     let currentSpeed = hero.speed;
+    if (this.pPvpSlowTimer > 0) {
+      this.pPvpSlowTimer = Math.max(0, this.pPvpSlowTimer - dt);
+      currentSpeed *= this.pPvpSlowMult;
+      if (this.pPvpSlowTimer <= 0) {
+        this.pPvpSlowMult = 1;
+      }
+    }
     if (this.pTitanRushTimer > 0) {
       this.pTitanRushTimer = Math.max(0, this.pTitanRushTimer - dt);
       currentSpeed *= 1.7;
@@ -2895,6 +3648,198 @@ export class ArenaEngine {
       currentSpeed = 0;
     }
 
+    // Upgrade Titan Speaker Man timers: Jetpack, Spin, Core Laser, Sound Blast, Embedded Knife bleed
+    if (this.pSpeakerJetpackTimer > 0) {
+      this.pSpeakerJetpackTimer = Math.max(0, this.pSpeakerJetpackTimer - dt);
+      currentSpeed *= 1.7;
+      if (Math.random() < 0.45) {
+        this.afterimages.push({
+          kind: 'hero',
+          x: this.px,
+          y: this.py,
+          angle: this.pAngle,
+          life: 0.15,
+          maxLife: 0.15,
+        });
+      }
+      if (Math.random() < 0.55) {
+        this.addParticle({
+          x: this.px - Math.cos(this.pAngle) * 18 + (Math.random() - 0.5) * 16,
+          y: this.py + (Math.random() - 0.5) * 16,
+          vx: -Math.cos(this.pAngle) * 120 + (Math.random() - 0.5) * 40,
+          vy: -Math.sin(this.pAngle) * 120 + (Math.random() - 0.5) * 40,
+          size: 5.5,
+          color: Math.random() > 0.35 ? '#ef4444' : '#fb923c',
+          life: 0.24,
+          maxLife: 0.24,
+        });
+      }
+    }
+
+    if (this.pSpeakerCoreLaserActive) {
+      currentSpeed *= 0.5;
+      this.pSpeakerCoreLaserSfxTimer -= dt;
+      if (this.pSpeakerCoreLaserSfxTimer <= 0) {
+        this.pSpeakerCoreLaserSfxTimer = 0.85;
+        this.sfx.laser(0.95);
+      }
+    }
+
+    if (this.pSpeakerSpinTimer > 0) {
+      this.pSpeakerSpinTimer = Math.max(0, this.pSpeakerSpinTimer - dt);
+      this.pSpeakerSpinTick -= dt;
+      currentSpeed *= 1.35;
+      if (Math.random() < 0.6) {
+        const sparkAng = this.time * 20 + (Math.random() - 0.5) * 0.5;
+        this.addParticle({
+          x: this.px + Math.cos(sparkAng) * (this.pRadius * 1.45),
+          y: this.py + Math.sin(sparkAng) * (this.pRadius * 1.15),
+          vx: Math.cos(sparkAng + Math.PI / 2) * 140,
+          vy: Math.sin(sparkAng + Math.PI / 2) * 140,
+          size: 5,
+          color: Math.random() > 0.35 ? '#ef4444' : '#fecaca',
+          life: 0.22,
+          maxLife: 0.22,
+        });
+      }
+      if (this.pSpeakerSpinTick <= 0) {
+        this.pSpeakerSpinTick = 0.28;
+        const shots = 8;
+        for (let k = 0; k < shots; k++) {
+          const shotAng = this.pSpeakerSpinVolleyAngle + (k * Math.PI * 2) / shots;
+          this.pushPlayerProjectile({
+            fromPlayer: true,
+            x: this.px + Math.cos(shotAng) * (this.pRadius * 0.8),
+            y: this.py + Math.sin(shotAng) * (this.pRadius * 0.8),
+            vx: Math.cos(shotAng) * 690,
+            vy: Math.sin(shotAng) * 690,
+            radius: 13,
+            damage: 25,
+            knockback: 130,
+            color: '#ef4444',
+            coreColor: '#fecaca',
+            life: 1.85,
+            splashRadius: 45,
+            kind: 'orb',
+          });
+        }
+        this.pSpeakerSpinVolleyAngle += 0.39;
+        this.sfx.orb();
+      }
+    }
+
+    if (this.pSpeakerSoundBlastTimer > 0) {
+      this.pSpeakerSoundBlastTimer = Math.max(0, this.pSpeakerSoundBlastTimer - dt);
+      currentSpeed *= 0.25; // 75% self slow
+      if (!this.pSpeakerSoundBlastTriggered && this.pSpeakerSoundBlastTimer <= 2.0) {
+        this.pSpeakerSoundBlastTriggered = true;
+        this.pSpeakerSoundBlastTick = 0;
+        this.sfx.utsmSoundWave();
+        this.screenShake = Math.min(18, this.screenShake + 12);
+        this.shockwaves.push({
+          x: this.px,
+          y: this.py,
+          radius: 26,
+          maxRadius: 460,
+          color: '#ef4444',
+          life: 0.48,
+          maxLife: 0.48,
+        });
+        this.shockwaves.push({
+          x: this.px,
+          y: this.py,
+          radius: 18,
+          maxRadius: 340,
+          color: '#fecaca',
+          life: 0.36,
+          maxLife: 0.36,
+        });
+        this.spawnFloatingText(this.px, this.py - 64, '🔊 ЗВУКОВОЙ ВЗРЫВ!', '#ef4444', true);
+        if (this.isPvpMode) {
+          this.onPvpEvent?.({
+            kind: 'visual_shockwave',
+            sfx: 'utsmSoundWave',
+            x: this.px,
+            y: this.py,
+            radius: 26,
+            maxRadius: 460,
+            color: '#ef4444',
+            life: 0.48,
+          });
+        }
+      }
+      if (this.pSpeakerSoundBlastTriggered) {
+        this.pSpeakerSoundBlastTick -= dt;
+        if (Math.random() < 0.32) {
+          this.shockwaves.push({
+            x: this.px,
+            y: this.py,
+            radius: 22,
+            maxRadius: 460,
+            color: Math.random() > 0.4 ? '#ef4444' : '#fecaca',
+            life: 0.38,
+            maxLife: 0.38,
+          });
+        }
+        if (this.pSpeakerSoundBlastTick <= 0) {
+          this.pSpeakerSoundBlastTick = 0.2;
+          for (const t of this.getLivingTargets()) {
+            const dist = Math.hypot(t.x - this.px, t.y - this.py);
+            if (dist <= 460 + t.radius) {
+              this.damageTarget(t.key, 10, 0, 0, '#ef4444');
+              if (t.key === 'ally') {
+                this.pSpeakerSoundBlastEnemySlowAlly = Math.max(this.pSpeakerSoundBlastEnemySlowAlly, 0.32);
+              } else {
+                this.pSpeakerSoundBlastEnemySlowMain = Math.max(this.pSpeakerSoundBlastEnemySlowMain, 0.32);
+                if (this.isPvpMode) {
+                  this.onPvpEvent?.({
+                    kind: 'pvp_slow',
+                    factor: 0.25,
+                    duration: 0.32,
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (this.pSpeakerKnifeTimer > 0 && this.pSpeakerKnifeTargetKey) {
+      const targetAlive =
+        this.pSpeakerKnifeTargetKey === 'ally'
+          ? this.allyActive && this.allyHp > 0
+          : this.eHp > 0 && !(this.enemyId === 'astroufo' && this.eAstroPhase === 'cutscene');
+      if (!targetAlive) {
+        this.pSpeakerKnifeTimer = 0;
+        this.pSpeakerKnifeTargetKey = null;
+      } else {
+        this.pSpeakerKnifeTimer = Math.max(0, this.pSpeakerKnifeTimer - dt);
+        this.pSpeakerKnifeTick -= dt;
+        const tx = this.pSpeakerKnifeTargetKey === 'ally' ? this.allyEx : this.ex;
+        const ty = this.pSpeakerKnifeTargetKey === 'ally' ? this.allyEy : this.ey;
+        if (Math.random() < 0.38) {
+          this.addParticle({
+            x: tx + (Math.random() - 0.5) * 20,
+            y: ty + (Math.random() - 0.5) * 20,
+            vx: (Math.random() - 0.5) * 55,
+            vy: 30 + Math.random() * 55,
+            size: 4.5,
+            color: '#dc2626',
+            life: 0.26,
+            maxLife: 0.26,
+          });
+        }
+        if (this.pSpeakerKnifeTick <= 0) {
+          this.pSpeakerKnifeTick = 0.2;
+          this.damageTarget(this.pSpeakerKnifeTargetKey, 3, 0, 0, '#dc2626'); // 3 / 0.2s = 15 DPS
+        }
+        if (this.pSpeakerKnifeTimer <= 0) {
+          this.pSpeakerKnifeTargetKey = null;
+        }
+      }
+    }
+
     if (this.pDashTimer > 0) {
       this.pDashTimer -= dt;
       this.px += this.pDashVx * dt;
@@ -3022,6 +3967,7 @@ export class ArenaEngine {
   }
 
   private updateBoss(dt: number) {
+    if (this.isPvpMode) return;
     if (this.pSoundScreenTimer > 0) {
       const distToPlayer = Math.hypot(this.px - this.ex, this.py - this.ey);
       if (distToPlayer <= 400 + this.eRadius) {
@@ -3062,6 +4008,9 @@ export class ArenaEngine {
       bossSlowMult = Math.min(bossSlowMult, 0.3);
     } else if (this.pTvmanFireMainTimer > 0) {
       bossSlowMult = Math.min(bossSlowMult, 0.9);
+    }
+    if (this.pSpeakerSoundBlastEnemySlowMain > 0) {
+      bossSlowMult = Math.min(bossSlowMult, 0.25);
     }
     const boss = ENEMIES[this.enemyId];
     const bossMoveSpeed = boss.speed * bossSlowMult;
@@ -3918,6 +4867,9 @@ export class ArenaEngine {
     } else if (this.pTvmanFireAllyTimer > 0) {
       allySlowMult = Math.min(allySlowMult, 0.9);
     }
+    if (this.pSpeakerSoundBlastEnemySlowAlly > 0) {
+      allySlowMult = Math.min(allySlowMult, 0.25);
+    }
     const detSpeed = ENEMIES.detainer.speed * allySlowMult;
     const dx = this.px - this.allyEx;
     const dy = this.py - this.allyEy;
@@ -4317,7 +5269,10 @@ export class ArenaEngine {
         }
       }
 
-      if (b.remainingTime <= 0 && b.ticksRemaining <= 0) {
+      if (b.infinite) {
+        if (b.remainingTime <= 0.2) b.remainingTime = 1.0;
+        if (b.ticksRemaining <= 0) b.ticksRemaining = 2;
+      } else if (b.remainingTime <= 0 && b.ticksRemaining <= 0) {
         this.beams.splice(i, 1);
       }
     }
@@ -4371,7 +5326,7 @@ export class ArenaEngine {
     }
 
     if (beamMainDmg > 0) {
-      this.damageTarget('main', beamMainDmg, beamMainKbx, beamMainKby, beamMainColor);
+      this.damageTarget('main', beamMainDmg, beamMainKbx, beamMainKby, beamMainColor, true);
     }
     if (beamAllyDmg > 0) {
       this.damageTarget('ally', beamAllyDmg, beamAllyKbx, beamAllyKby, beamAllyColor);
@@ -4584,6 +5539,13 @@ export class ArenaEngine {
           isDashing: true,
           alphaOverride: alpha,
         });
+      } else if (this.isPvpMode) {
+        drawHeroSprite(ctx, this.pvpOpponentCharId, img.x, img.y, this.eRadius, {
+          angle: img.angle,
+          time: this.time,
+          isDashing: true,
+          alphaOverride: alpha,
+        });
       } else {
         drawEnemySprite(ctx, this.enemyId, img.x, img.y, this.eRadius, {
           angle: img.angle,
@@ -4597,10 +5559,74 @@ export class ArenaEngine {
       }
     }
 
-    // Enemy Boss(es)
+    // Enemy Boss(es) or PvP Opponent Hero
     const enemyOpts = this.getEnemySpriteOpts();
-    if (this.eHp > 0 || (this.enemyId === 'astroufo' && this.eAstroPhase === 'cutscene')) {
+    if (this.isPvpMode) {
+      if (this.eHp > 0) {
+        const oppHeroOpts = this.getOpponentHeroSpriteOpts();
+        drawHeroSprite(
+          ctx,
+          this.pvpOpponentCharId,
+          this.ex,
+          this.ey,
+          this.eRadius * this.oppScaleMultiplier,
+          oppHeroOpts
+        );
+        // Overhead PvP Nameplate & HP bar
+        const bw = 128;
+        const bh = 8;
+        const pct = Math.max(0, Math.min(1, this.eHp / Math.max(1, this.eMaxHp)));
+        const barY = this.ey - this.eRadius * this.oppScaleMultiplier - 26;
+        ctx.save();
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.84)';
+        ctx.fillRect(this.ex - bw / 2 - 2, barY - 2, bw + 4, bh + 4);
+        ctx.fillStyle = CHARACTERS[this.pvpOpponentCharId].accentHex;
+        ctx.fillRect(this.ex - bw / 2, barY, bw * pct, bh);
+        ctx.font = 'bold 12px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fef2f2';
+        ctx.fillText(`${this.pvpOpponentName} (${Math.ceil(this.eHp)})`, this.ex, barY - 7);
+        ctx.restore();
+      }
+    } else if (this.eHp > 0 || (this.enemyId === 'astroufo' && this.eAstroPhase === 'cutscene')) {
       drawEnemySprite(ctx, this.enemyId, this.ex, this.ey, this.eRadius, enemyOpts);
+    }
+
+    // Embedded knife from Upgrade Titan Speaker Man stuck in main enemy
+    if (this.charId === 'speakerman' && this.pSpeakerKnifeTimer > 0 && this.pSpeakerKnifeTargetKey === 'main' && this.eHp > 0) {
+      drawSpeakerKnifeEmbedded(ctx, this.ex, this.ey, this.eRadius, this.time);
+    }
+
+    // PvP Opponent Speaker Man infinite Core Laser beam visual
+    if (this.isPvpMode && this.pvpOpponentCharId === 'speakerman' && this.oppSpeakerCoreLaserActive && this.eHp > 0) {
+      const oppCore = getHeroCoreWorldPos('speakerman', this.ex, this.ey, this.eRadius * this.oppScaleMultiplier, this.getOpponentHeroSpriteOpts());
+      const endX = oppCore.x + Math.cos(this.eAngle) * 1350;
+      const endY = oppCore.y + Math.sin(this.eAngle) * 1350;
+      const pulse = 28 * (1 + Math.sin(this.time * 44) * 0.14);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.28;
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = pulse * 2.4;
+      ctx.beginPath();
+      ctx.moveTo(oppCore.x, oppCore.y);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+      ctx.globalAlpha = 0.88;
+      ctx.lineWidth = pulse * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(oppCore.x, oppCore.y);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = pulse * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(oppCore.x, oppCore.y);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Cutscene rescue tether beam when Astro Deteiner helps Broken Astro UFO stand up
@@ -4631,6 +5657,9 @@ export class ArenaEngine {
     if (this.allyActive && (this.allyHp > 0 || this.eAstroPhase === 'cutscene')) {
       const allyOpts = this.getAllySpriteOpts();
       drawEnemySprite(ctx, 'detainer', this.allyEx, this.allyEy, this.allyRadius, allyOpts);
+      if (this.charId === 'speakerman' && this.pSpeakerKnifeTimer > 0 && this.pSpeakerKnifeTargetKey === 'ally' && this.allyHp > 0) {
+        drawSpeakerKnifeEmbedded(ctx, this.allyEx, this.allyEy, this.allyRadius, this.time);
+      }
 
       if (this.allyLaserWindup > 0) {
         const ratio = 1 - this.allyLaserWindup / 0.55;
@@ -5359,10 +6388,16 @@ export class ArenaEngine {
           : this.titanNormalCooldowns
         : this.cooldowns;
 
-    const isPhase2 = this.enemyId === 'astroufo' && this.eAstroPhase === 'phase2';
-    const bossName = isPhase2 ? 'Deteiner + Сломанный UFO' : boss.name;
+    const isPhase2 = !this.isPvpMode && this.enemyId === 'astroufo' && this.eAstroPhase === 'phase2';
+    const oppHero = CHARACTERS[this.pvpOpponentCharId];
+    const bossName = this.isPvpMode
+      ? `${this.pvpOpponentName} (${oppHero.name})`
+      : isPhase2
+        ? 'Deteiner + Сломанный UFO'
+        : boss.name;
     const bossHp = isPhase2 ? Math.ceil(this.eHp + this.allyHp) : Math.ceil(this.eHp);
     const bossMaxHp = isPhase2 ? 150 + this.allyMaxHp : this.eMaxHp;
+    const bossColor = this.isPvpMode ? oppHero.accentHex : boss.accentHex;
 
     this.onHudUpdate({
       playerName: hero.name,
@@ -5374,14 +6409,16 @@ export class ArenaEngine {
       bossName,
       bossHp,
       bossMaxHp,
-      bossColor: boss.accentHex,
+      bossColor,
       cooldowns: [...activeCooldowns],
       maxCooldowns: activeSkills.map((s) => s.cooldown),
       activeSkills,
       titanBattleMode: this.charId === 'titan' && this.pTitanBattleMode,
       tvmanScreenMode: this.charId === 'tvman' ? this.pTvmanScreenMode : undefined,
       tvmanSwordLost: this.charId === 'tvman' && this.pTvmanSwordLost,
-      cutsceneActive: this.enemyId === 'astroufo' && this.eAstroPhase === 'cutscene',
+      speakermanCoreLaserActive: this.charId === 'speakerman' && this.pSpeakerCoreLaserActive,
+      speakermanJetpackActive: this.charId === 'speakerman' && this.pSpeakerJetpackTimer > 0,
+      cutsceneActive: !this.isPvpMode && this.enemyId === 'astroufo' && this.eAstroPhase === 'cutscene',
       damageDealt: Math.round(this.damageDealt),
       elapsedSeconds: this.elapsedSeconds,
     });
